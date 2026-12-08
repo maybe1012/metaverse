@@ -114,22 +114,22 @@ export function App() {
 
   const enterZone = useCallback(
     (zone: ZoneConfig) => {
-      if (zone.id === 'study') {
-        setActiveInterior('study');
-        updateStatusBadge('📚 스터디카페');
-        return;
-      }
-      setOpenZone(zone);
+      setOpenZone(null);
+      setIsChatOpen(false);
+      setIsPlayMenuOpen(false);
+      setActiveInterior(zone.id);
+      updateStatusBadge(zone.statusBadge);
     },
     [updateStatusBadge]
   );
 
-  const exitStudyInterior = useCallback(() => {
+  const exitInterior = useCallback(() => {
     setActiveInterior('plaza');
+    setOpenZone(null);
     setIsStudying(false);
     setAmbienceOn(false);
     studyAmbience.stop();
-    updateStatusBadge('🌸 산책 중');
+    updateStatusBadge('✨ 궤도 산책 중');
   }, [updateStatusBadge]);
 
   useEffect(() => {
@@ -164,20 +164,27 @@ export function App() {
       if (e.code === 'KeyE' && nearZone && !isAnyModalOpen && activeInterior === 'plaza') {
         enterZone(nearZone);
       } else if (e.code === 'Escape') {
-        setOpenZone(null);
-        setIsAvatarModalOpen(false);
-        setActivityModalTab(null);
-        setIsChatOpen(false);
-        setIsPlayMenuOpen(false);
+        if (isAnyModalOpen || isChatOpen || isPlayMenuOpen) {
+          setOpenZone(null);
+          setIsAvatarModalOpen(false);
+          setActivityModalTab(null);
+          setIsChatOpen(false);
+          setIsPlayMenuOpen(false);
+        } else if (activeInterior !== 'plaza') {
+          exitInterior();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeInterior, enterZone, nearZone, isAnyModalOpen]);
+  }, [activeInterior, enterZone, exitInterior, isAnyModalOpen, isChatOpen, isPlayMenuOpen, nearZone]);
+
+  const activeZoneConfig =
+    activeInterior === 'plaza' ? null : (ZONES.find((z) => z.id === activeInterior) ?? null);
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-[#0B1026]">
-      {/* Compact Cozy Real Modern City Sky-Island or Study Cafe 3D Interior */}
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#06091A]">
+      {/* SF Space Station Hub or Themed 3D Space Interior */}
       <MetaverseCanvas
         profile={profile}
         activeInterior={activeInterior}
@@ -203,118 +210,222 @@ export function App() {
         nearZone={nearZone}
         onNearZoneChange={setNearZone}
         onOpenZone={enterZone}
+        onOpenFeatureModal={() => {
+          if (activeZoneConfig) setOpenZone(activeZoneConfig);
+        }}
         isModalOpen={isAnyModalOpen}
       />
 
-      {/* Study Cafe Interior HUD vs Plaza HUD */}
-      {activeInterior === 'study' ? (
+      {/* Themed 3D Interior HUD vs Space Station Plaza HUD */}
+      {activeInterior !== 'plaza' && activeZoneConfig ? (
         <>
           <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
             <button
               type="button"
-              onClick={exitStudyInterior}
+              onClick={exitInterior}
               className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/80 px-3.5 py-2 text-xs font-bold text-white shadow-lg backdrop-blur-md hover:bg-slate-800"
             >
-              <ArrowLeft className="h-3.5 w-3.5 text-emerald-300" />
+              <ArrowLeft className="h-3.5 w-3.5 text-sky-300" />
               <span>광장으로 나가기</span>
             </button>
 
-            {/* White Noise Ambience Controller */}
-            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-full border border-emerald-300/30 bg-slate-950/80 px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur-md">
-              <button
-                type="button"
-                onClick={() => {
-                  if (ambienceOn) {
-                    studyAmbience.stop();
-                    setAmbienceOn(false);
-                  } else {
-                    studyAmbience.start(ambiencePreset, ambienceVolume);
-                    setAmbienceOn(true);
-                  }
-                }}
-                className={`flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                  ambienceOn ? 'bg-emerald-500 text-white' : 'bg-white/10 text-slate-200'
-                }`}
-              >
-                {ambienceOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                <span>백색소음 {ambienceOn ? 'ON' : 'OFF'}</span>
-              </button>
-
-              {(['cafe', 'rain', 'library'] as AmbiencePreset[]).map((p) => (
+            {activeInterior === 'study' ? (
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-full border border-emerald-300/30 bg-slate-950/80 px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur-md">
                 <button
-                  key={p}
                   type="button"
                   onClick={() => {
-                    setAmbiencePreset(p);
                     if (ambienceOn) {
-                      studyAmbience.setPreset(p);
+                      studyAmbience.stop();
+                      setAmbienceOn(false);
                     } else {
-                      studyAmbience.start(p, ambienceVolume);
+                      studyAmbience.start(ambiencePreset, ambienceVolume);
                       setAmbienceOn(true);
                     }
                   }}
-                  className={`cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    ambiencePreset === p
-                      ? 'bg-amber-300 text-slate-900'
-                      : 'bg-white/10 text-slate-300'
+                  className={`flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                    ambienceOn ? 'bg-emerald-500 text-white' : 'bg-white/10 text-slate-200'
                   }`}
                 >
-                  {p === 'cafe' ? '카페' : p === 'rain' ? '빗소리' : '도서관'}
+                  {ambienceOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                  <span>백색소음 {ambienceOn ? 'ON' : 'OFF'}</span>
                 </button>
-              ))}
 
-              <input
-                type="range"
-                min={5}
-                max={100}
-                value={ambienceVolume}
-                aria-label="백색소음 크기"
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setAmbienceVolume(val);
-                  studyAmbience.setVolume(val);
-                }}
-                className="w-16 accent-emerald-400"
-              />
-            </div>
+                {(['cafe', 'rain', 'library'] as AmbiencePreset[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => {
+                      setAmbiencePreset(p);
+                      if (ambienceOn) {
+                        studyAmbience.setPreset(p);
+                      } else {
+                        studyAmbience.start(p, ambienceVolume);
+                        setAmbienceOn(true);
+                      }
+                    }}
+                    className={`cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      ambiencePreset === p
+                        ? 'bg-amber-300 text-slate-900'
+                        : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    {p === 'cafe' ? '카페' : p === 'rain' ? '빗소리' : '도서관'}
+                  </button>
+                ))}
+
+                <input
+                  type="range"
+                  min={5}
+                  max={100}
+                  value={ambienceVolume}
+                  aria-label="백색소음 크기"
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setAmbienceVolume(val);
+                    studyAmbience.setVolume(val);
+                  }}
+                  className="w-16 accent-emerald-400"
+                />
+              </div>
+            ) : (
+              <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/25 bg-slate-950/80 px-3.5 py-1.5 text-xs font-bold text-white shadow-lg backdrop-blur-md">
+                <span>{activeZoneConfig.emoji}</span>
+                <span>{activeZoneConfig.name}</span>
+              </div>
+            )}
 
             <button
               type="button"
-              onClick={() => setOpenZone(ZONES.find((z) => z.id === 'study') ?? null)}
-              className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-full bg-emerald-500 px-3.5 py-2 text-xs font-bold text-white shadow-lg hover:bg-emerald-600"
+              onClick={() => setOpenZone(activeZoneConfig)}
+              className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-3.5 py-2 text-xs font-bold text-white shadow-lg hover:bg-rose-600"
             >
               <BarChart3 className="h-3.5 w-3.5" />
-              <span>기록 · 통계</span>
+              <span>
+                {activeInterior === 'study'
+                  ? '기록 · 통계'
+                  : activeInterior === 'cinema'
+                    ? '영화 탐색 · 추천'
+                    : activeInterior === 'arcade'
+                      ? '슈팅 게임 · 랭킹'
+                      : activeInterior === 'cafe'
+                        ? '라운지 수다 · 음성'
+                        : '선곡 · 예약 큐'}
+              </span>
             </button>
           </header>
 
-          {/* Compact Non-Blocking Bottom Study Timer Bar */}
+          {/* Compact Non-Blocking Bottom Space Quick Dock */}
           {!isAnyModalOpen && (
             <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3">
-              <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-emerald-300/35 bg-slate-950/85 px-4 py-2 text-white shadow-2xl backdrop-blur-md">
-                <Headphones className="h-4 w-4 text-emerald-300" />
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[11px] font-semibold text-emerald-200">함께 열공 중</span>
-                  <span className="font-mono text-base font-extrabold tracking-tight">
-                    {formatClock(studyElapsed)}
-                  </span>
+              {activeInterior === 'study' && (
+                <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-emerald-300/35 bg-slate-950/85 px-4 py-2 text-white shadow-2xl backdrop-blur-md">
+                  <Headphones className="h-4 w-4 text-emerald-300" />
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-[11px] font-semibold text-emerald-200">함께 열공 중</span>
+                    <span className="font-mono text-base font-extrabold tracking-tight">
+                      {formatClock(studyElapsed)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsStudying((prev) => !prev)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-500 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-600"
+                  >
+                    {isStudying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    {isStudying ? '잠시 쉬기' : '집중 시작'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenZone(activeZoneConfig)}
+                    className="cursor-pointer rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-slate-100 hover:bg-white/25"
+                  >
+                    저장하기
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsStudying((prev) => !prev)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-500 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-600"
-                >
-                  {isStudying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                  {isStudying ? '잠시 쉬기' : '집중 시작'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpenZone(ZONES.find((z) => z.id === 'study') ?? null)}
-                  className="cursor-pointer rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-slate-100 hover:bg-white/25"
-                >
-                  저장하기
-                </button>
-              </div>
+              )}
+
+              {activeInterior === 'cinema' && (
+                <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-rose-300/35 bg-slate-950/85 px-4 py-2 text-white shadow-2xl backdrop-blur-md">
+                  <span className="text-xs font-semibold text-rose-200">🍿 상영관 감상 중</span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenZone(activeZoneConfig)}
+                    className="cursor-pointer rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-600"
+                  >
+                    🎬 영화 검색 · 취향 서랍 열기
+                  </button>
+                </div>
+              )}
+
+              {activeInterior === 'arcade' && (
+                <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-sky-300/35 bg-slate-950/85 px-4 py-2 text-white shadow-2xl backdrop-blur-md">
+                  <span className="text-xs font-semibold text-sky-200">🕹️ 네온 아케이드</span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenZone(activeZoneConfig)}
+                    className="cursor-pointer rounded-full bg-sky-500 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-sky-600"
+                  >
+                    🎮 슈팅 게임 바로 시작
+                  </button>
+                </div>
+              )}
+
+              {activeInterior === 'cafe' && (
+                <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-pink-300/35 bg-slate-950/85 px-3.5 py-2 text-white shadow-2xl backdrop-blur-md">
+                  {[
+                    { id: 'smoothie', label: '🍓 스무디' },
+                    { id: 'macaron', label: '🍵 말차' },
+                    { id: 'americano', label: '🧊 아아' }
+                  ].map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => multiplayer.sendDrink(multiplayer.drink === d.id ? '' : d.id)}
+                      className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        multiplayer.drink === d.id
+                          ? 'bg-pink-400 text-white'
+                          : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setOpenZone(activeZoneConfig)}
+                    className="cursor-pointer rounded-full bg-rose-500 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-600"
+                  >
+                    💬 라운지 수다 · 음성
+                  </button>
+                </div>
+              )}
+
+              {activeInterior === 'karaoke' && (
+                <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-violet-300/35 bg-slate-950/85 px-3.5 py-2 text-white shadow-2xl backdrop-blur-md">
+                  <span className="max-w-[140px] truncate text-[11px] font-semibold text-violet-200">
+                    {multiplayer.karaokeCurrent
+                      ? `🎵 ${multiplayer.karaokeCurrent.title}`
+                      : '🎤 무대 대기 중'}
+                  </span>
+                  {['👏', '✨', '💃'].map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => multiplayer.sendEmoji(em)}
+                      className="cursor-pointer rounded-full bg-white/10 px-2 py-1 text-xs hover:bg-white/25"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setOpenZone(activeZoneConfig)}
+                    className="cursor-pointer rounded-full bg-violet-500 px-3 py-1 text-[11px] font-bold text-white hover:bg-violet-600"
+                  >
+                    🎤 예약 큐 · 유튜브 MR
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </>

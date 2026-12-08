@@ -1,7 +1,8 @@
 import { Suspense, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html, OrbitControls, Stars, useGLTF } from '@react-three/drei';
+import { Html, Stars, useGLTF } from '@react-three/drei';
 import type { Group } from 'three';
+import { ClampedOrbitControls } from './ClampedOrbitControls';
 import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
 import { usePbrTextureSet } from './usePbrMaterialProps';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
@@ -353,18 +354,17 @@ export function StudyCafeInterior({
       />
       <pointLight position={[0, 3.6, 0]} intensity={1.6} distance={16} color="#FDE68A" />
 
-      <OrbitControls
-        makeDefault
-        enableDamping
-        dampingFactor={0.08}
-        enableZoom
-        enableRotate
-        enablePan
-        minDistance={3.5}
-        maxDistance={13}
+      <ClampedOrbitControls
+        initialCameraPosition={[0, 4.4, 7.8]}
+        initialTarget={[0, 1.0, 0.4]}
+        minDistance={3.2}
+        maxDistance={12}
         minPolarAngle={0.25}
-        maxPolarAngle={Math.PI * 0.46}
-        target={[0, 1.0, 0.5]}
+        maxPolarAngle={Math.PI * 0.42}
+        minCameraY={1.3}
+        targetMinY={0.7}
+        targetMaxY={2.0}
+        targetXZLimit={4.2}
       />
 
       <Suspense fallback={null}>

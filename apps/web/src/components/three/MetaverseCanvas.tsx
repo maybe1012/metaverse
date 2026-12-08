@@ -8,12 +8,23 @@ import { FloatingSpaceIsland } from './FloatingSpaceIsland';
 import { CozyBuildings } from './CozyBuildings';
 import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
 import { StudyCafeInterior } from './StudyCafeInterior';
-import { findNearestZone, resolveWorldMovement, type ZoneConfig } from '../../world/zones';
+import {
+  ArcadeInterior,
+  CafeInterior,
+  CinemaInterior,
+  KaraokeInterior
+} from './SpaceThemedInteriors';
+import {
+  findNearestZone,
+  resolveWorldMovement,
+  type SpaceId,
+  type ZoneConfig
+} from '../../world/zones';
 import { cameraRelativeMovement, lerpAngle } from '../../world/movementMath';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
 
 export type CameraMode = 'follow' | 'overview';
-export type InteriorId = 'plaza' | 'study';
+export type InteriorId = 'plaza' | SpaceId;
 
 interface MetaverseCanvasProps {
   profile: AvatarProfile;
@@ -37,6 +48,7 @@ interface MetaverseCanvasProps {
   nearZone: ZoneConfig | null;
   onNearZoneChange: (zone: ZoneConfig | null) => void;
   onOpenZone: (zone: ZoneConfig) => void;
+  onOpenFeatureModal: () => void;
   isModalOpen: boolean;
 }
 
@@ -136,6 +148,16 @@ function WorldScene({
     }
   }, [targetOverride, onClearTargetOverride]);
 
+  // Reset camera nicely to main plaza deck view when entering/returning to plaza
+  useEffect(() => {
+    camera.position.set(0, 6.8, 12.6);
+    const controls = controlsRef.current;
+    if (controls) {
+      controls.target.set(posRef.current[0], 1.0, posRef.current[2]);
+      controls.update();
+    }
+  }, [camera]);
+
   // Smoothly switch between Follow mode and Cosmic Overview mode
   useEffect(() => {
     const controls = controlsRef.current;
@@ -143,9 +165,9 @@ function WorldScene({
     if (cameraMode === 'overview' && !overviewAppliedRef.current) {
       overviewAppliedRef.current = true;
       const aspect = size.width / Math.max(1, size.height);
-      // Pull camera farther back on narrow portrait screens so the full floating island fits
+      // Pull camera farther back on narrow portrait screens so the full station fits
       const distScale = aspect < 0.9 ? 1.75 : 1.0;
-      controls.target.set(0, -0.5, 0);
+      controls.target.set(0, 0.8, 0);
       camera.position.set(0, 18 * distScale, 25 * distScale);
       controls.update();
     } else if (cameraMode === 'follow' && overviewAppliedRef.current) {
@@ -245,6 +267,16 @@ function WorldScene({
       }
     }
 
+    // Never allow panning/tilting beneath the space station observation deck
+    if (controls) {
+      controls.target.y = Math.max(0.6, Math.min(2.4, controls.target.y));
+      controls.target.x = Math.max(-14, Math.min(14, controls.target.x));
+      controls.target.z = Math.max(-14, Math.min(14, controls.target.z));
+    }
+    if (camera.position.y < 1.55) {
+      camera.position.y = 1.55;
+    }
+
     if (moving) {
       onMoveSync(posRef.current[0], posRef.current[2], rotRef.current);
     }
@@ -292,9 +324,9 @@ function WorldScene({
         enableRotate
         enablePan
         minDistance={4.5}
-        maxDistance={85}
-        minPolarAngle={0.2}
-        maxPolarAngle={Math.PI * 0.54}
+        maxDistance={65}
+        minPolarAngle={0.22}
+        maxPolarAngle={Math.PI * 0.43}
         target={[0, 1.0, 3.2]}
       />
 
@@ -383,17 +415,71 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
       camera={{ position: [0, 6.8, 12.6], fov: 46 }}
       className="h-full w-full touch-none"
     >
-      {props.activeInterior === 'study' ? (
+      {props.activeInterior !== 'plaza' ? (
         <>
           <Suspense fallback={null}>
             <Environment files="/assets/hdri/city_night_1k.hdr" environmentIntensity={0.35} />
           </Suspense>
-          <StudyCafeInterior
-            profile={props.profile}
-            remotePlayers={props.remotePlayers}
-            isStudying={props.isStudying}
-            hideLabels={props.isModalOpen}
-          />
+          {props.activeInterior === 'study' && (
+            <StudyCafeInterior
+              profile={props.profile}
+              remotePlayers={props.remotePlayers}
+              isStudying={props.isStudying}
+              hideLabels={props.isModalOpen}
+            />
+          )}
+          {props.activeInterior === 'cinema' && (
+            <CinemaInterior
+              profile={props.profile}
+              selfId={props.selfId}
+              remotePlayers={props.remotePlayers}
+              bubbles={props.bubbles}
+              emojis={props.emojis}
+              drink={props.drink}
+              voiceActive={props.voiceActive}
+              hideLabels={props.isModalOpen}
+              onOpenFeatureModal={props.onOpenFeatureModal}
+            />
+          )}
+          {props.activeInterior === 'arcade' && (
+            <ArcadeInterior
+              profile={props.profile}
+              selfId={props.selfId}
+              remotePlayers={props.remotePlayers}
+              bubbles={props.bubbles}
+              emojis={props.emojis}
+              drink={props.drink}
+              voiceActive={props.voiceActive}
+              hideLabels={props.isModalOpen}
+              onOpenFeatureModal={props.onOpenFeatureModal}
+            />
+          )}
+          {props.activeInterior === 'cafe' && (
+            <CafeInterior
+              profile={props.profile}
+              selfId={props.selfId}
+              remotePlayers={props.remotePlayers}
+              bubbles={props.bubbles}
+              emojis={props.emojis}
+              drink={props.drink}
+              voiceActive={props.voiceActive}
+              hideLabels={props.isModalOpen}
+              onOpenFeatureModal={props.onOpenFeatureModal}
+            />
+          )}
+          {props.activeInterior === 'karaoke' && (
+            <KaraokeInterior
+              profile={props.profile}
+              selfId={props.selfId}
+              remotePlayers={props.remotePlayers}
+              bubbles={props.bubbles}
+              emojis={props.emojis}
+              drink={props.drink}
+              voiceActive={props.voiceActive}
+              hideLabels={props.isModalOpen}
+              onOpenFeatureModal={props.onOpenFeatureModal}
+            />
+          )}
           <EffectComposer multisampling={0}>
             <Bloom mipmapBlur luminanceThreshold={1.25} intensity={0.4} />
             <Vignette eskil={false} offset={0.22} darkness={0.38} />
