@@ -260,14 +260,14 @@ function WorldScene({
   return (
     <>
       <Suspense fallback={null}>
-        <Environment files="/assets/hdri/city_night_1k.hdr" environmentIntensity={0.42} />
+        <Environment files="/assets/hdri/city_night_1k.hdr" environmentIntensity={0.36} />
       </Suspense>
 
-      <hemisphereLight args={['#BAE6FD', '#1E293B', 0.55]} />
+      <hemisphereLight args={['#BAE6FD', '#0F172A', 0.65]} />
       <directionalLight
         position={[16, 26, 14]}
-        intensity={1.65}
-        color="#FFF3DB"
+        intensity={1.7}
+        color="#E0F2FE"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -280,7 +280,8 @@ function WorldScene({
         shadow-camera-near={1}
         shadow-camera-far={75}
       />
-      <pointLight position={[0, 4.5, 0]} intensity={1.4} distance={28} color="#38BDF8" />
+      <pointLight position={[0, 4.5, 0]} intensity={1.6} distance={30} color="#38BDF8" />
+      <pointLight position={[-10, 6, -8]} intensity={0.9} distance={26} color="#A78BFA" />
 
       <OrbitControls
         ref={controlsRef}
@@ -308,10 +309,10 @@ function WorldScene({
         hideLabels={isModalOpen}
       />
 
-      {/* Tap / Click Destination Ripple */}
+      {/* Tap / Click Destination Hologram Ripple */}
       <mesh ref={rippleRef} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.35, 0.55, 24]} />
-        <meshStandardMaterial color="#FFE082" emissive="#FFD54F" emissiveIntensity={1.6} />
+        <meshStandardMaterial color="#38BDF8" emissive="#38BDF8" emissiveIntensity={1.8} />
       </mesh>
 
       <CozyBuildings

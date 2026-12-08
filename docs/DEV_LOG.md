@@ -197,3 +197,26 @@
 
 ### 3. 검증 결과
 - `npm run verify`: `typecheck` + `lint` + `test`(웹 14개 + 서버 21개 = **35개 통과**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-08 16:13] 광장 SF 우주 정거장 테마 전환 (`Orbital Observation Hub`)
+
+### 1. 목표
+- "모던 시티 대신 광장 부분은 SF 우주 정거장 스타일이 더 어울릴 것 같다"는 요청에 맞춰, 기존의 콤팩트(`r = 13m`) 소규모 밀도·스터디카페 3D 실내·놀거리 기능은 유지하면서 광장 3D 공간과 건물 외관을 SF 우주 정거장으로 전면 재설계
+
+### 2. 주요 변경 사항
+- **우주 배경 · 행성 · 궤도 구조 (`FloatingSpaceIsland.tsx`)**:
+  - `SpaceStationCosmosDome`: 딥스페이스 시안/바이올렛 성운 GLSL 돔 + 고리 행성(`OrbitingPlanetsHorizon`)·달 배치
+  - `OrbitalRingArray`: 외곽을 천천히 회전하는 궤도 링 구조물, 태양광 패널 위성 릴레이 4기, 부유하는 셔틀 포드 3기 구현
+  - `SpaceStationDeck` & `CentralHologramCore`: 티타늄 도킹 데크(방사형 금속 리브 + 시안 에너지 도관), 하부 이온 스러스터 코어, 중앙 미러 렌즈 위 3축 회전 홀로그램 자이로스코프 조형물
+  - `HydroponicBioDome` 4기(유리 가압 바이오돔 + LED 성장 링)와 `StationPylonLights`, SF 라운지 벤치, 홀로그램 공유 스크린·OX 패드 적용
+- **SF 섹터 모듈 5종 (`CozyBuildings.tsx`)**:
+  - 기존 벽돌/우드 상점을 `SpaceModuleShell`(티타늄 도킹 받침·에어로스페이스 복합재 외벽·가압 에어락 출입구·플라즈마 트림·육각 홀로그램 포탈 패드)로 전환
+  - 스터디 모듈(관측 유리 돔), 홀로 시네마(스크린 바이저), 심 아케이드(회전 통신 레이더), 궤도 라운지(솔라 루버), 보컬 스테이지(회전 음향 다면체)로 각 공간 정체성 차별화
+- **조명 및 브랜딩 (`MetaverseCanvas.tsx`, `index.html`)**:
+  - 타이틀을 `MellowTown — SF 우주 정거장 메타버스`로 변경하고, 쿨 스타라이트(`#E0F2FE`) + 바이올렛 림 포인트 라이트 + 시안 홀로그램 이동 리플로 톤 통일
+
+### 3. 검증 결과
+- `npm run verify`: `typecheck` + `lint` + `test`(웹 14개 + 서버 21개 = **총 35개 통과**) + `build` 100% 통과
