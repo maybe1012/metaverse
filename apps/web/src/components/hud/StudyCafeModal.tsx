@@ -23,6 +23,8 @@ interface StudyStats {
 
 interface StudyCafeModalProps {
   nickname: string;
+  initialElapsedSeconds?: number;
+  onSavedStudy?: () => void;
   onClose: () => void;
   onStatusChange: (badge: string) => void;
 }
@@ -78,11 +80,19 @@ function computeLocalStats(sessions: StudySessionItem[]): StudyStats {
   };
 }
 
-export function StudyCafeModal({ nickname, onClose, onStatusChange }: StudyCafeModalProps) {
+export function StudyCafeModal({
+  nickname,
+  initialElapsedSeconds = 0,
+  onSavedStudy,
+  onClose,
+  onStatusChange
+}: StudyCafeModalProps) {
   const userId = useMemo(() => getUserId(), []);
-  const [mode, setMode] = useState<'stopwatch' | 'pomodoro'>('pomodoro');
+  const [mode, setMode] = useState<'stopwatch' | 'pomodoro'>(
+    initialElapsedSeconds > 0 ? 'stopwatch' : 'pomodoro'
+  );
   const [isRunning, setIsRunning] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(initialElapsedSeconds);
   const [pomodoroPhase, setPomodoroPhase] = useState<'focus' | 'break'>('focus');
   const [pomodoroRemaining, setPomodoroRemaining] = useState(POMODORO_FOCUS_SEC);
 
@@ -205,6 +215,7 @@ export function StudyCafeModal({ nickname, onClose, onStatusChange }: StudyCafeM
 
       setMemo('');
       handleReset();
+      onSavedStudy?.();
       onStatusChange('📚 열공 완료!');
       setFeedback(`"${activeSubject}" ${formatDurationKo(durationSeconds)} 기록이 저장되었어요!`);
       await loadStudyData();

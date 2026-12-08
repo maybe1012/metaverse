@@ -7,14 +7,18 @@ import { ACESFilmicToneMapping, Vector3, type Group, type Mesh } from 'three';
 import { FloatingSpaceIsland } from './FloatingSpaceIsland';
 import { CozyBuildings } from './CozyBuildings';
 import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
+import { StudyCafeInterior } from './StudyCafeInterior';
 import { findNearestZone, resolveWorldMovement, type ZoneConfig } from '../../world/zones';
 import { cameraRelativeMovement, lerpAngle } from '../../world/movementMath';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
 
 export type CameraMode = 'follow' | 'overview';
+export type InteriorId = 'plaza' | 'study';
 
 interface MetaverseCanvasProps {
   profile: AvatarProfile;
+  activeInterior: InteriorId;
+  isStudying: boolean;
   selfId: string;
   remotePlayers: RemotePlayer[];
   bubbles: Record<string, string>;
@@ -378,7 +382,25 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
       camera={{ position: [0, 6.8, 12.6], fov: 46 }}
       className="h-full w-full touch-none"
     >
-      <WorldScene {...props} keysPressed={keysPressed} />
+      {props.activeInterior === 'study' ? (
+        <>
+          <Suspense fallback={null}>
+            <Environment files="/assets/hdri/city_night_1k.hdr" environmentIntensity={0.35} />
+          </Suspense>
+          <StudyCafeInterior
+            profile={props.profile}
+            remotePlayers={props.remotePlayers}
+            isStudying={props.isStudying}
+            hideLabels={props.isModalOpen}
+          />
+          <EffectComposer multisampling={0}>
+            <Bloom mipmapBlur luminanceThreshold={1.25} intensity={0.4} />
+            <Vignette eskil={false} offset={0.22} darkness={0.38} />
+          </EffectComposer>
+        </>
+      ) : (
+        <WorldScene {...props} keysPressed={keysPressed} />
+      )}
     </Canvas>
   );
 }

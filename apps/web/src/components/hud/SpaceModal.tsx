@@ -35,6 +35,8 @@ interface SpaceModalProps {
   zone: ZoneConfig;
   nickname: string;
   multiplayer: MultiplayerContextProps;
+  initialStudySeconds?: number;
+  onSavedStudy?: () => void;
   onStatusChange: (badge: string) => void;
   onClose: () => void;
 }
@@ -43,6 +45,8 @@ export function SpaceModal({
   zone,
   nickname,
   multiplayer,
+  initialStudySeconds,
+  onSavedStudy,
   onStatusChange,
   onClose
 }: SpaceModalProps) {
@@ -50,6 +54,8 @@ export function SpaceModal({
     return (
       <StudyCafeModal
         nickname={nickname}
+        initialElapsedSeconds={initialStudySeconds}
+        onSavedStudy={onSavedStudy}
         onStatusChange={onStatusChange}
         onClose={onClose}
       />
