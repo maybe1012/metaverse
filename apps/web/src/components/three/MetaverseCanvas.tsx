@@ -39,11 +39,13 @@ interface WorldSceneProps extends MetaverseCanvasProps {
 function RemoteAvatarItem({
   remote,
   speechBubble,
-  emojiReaction
+  emojiReaction,
+  hideLabels
 }: {
   remote: RemotePlayer;
   speechBubble?: string;
   emojiReaction?: string;
+  hideLabels?: boolean;
 }) {
   const groupRef = useRef<Group>(null);
   const movingRef = useRef(false);
@@ -78,6 +80,7 @@ function RemoteAvatarItem({
       emojiReaction={emojiReaction}
       drink={remote.drink}
       voiceActive={remote.voiceActive}
+      hideLabels={hideLabels}
     />
   );
 }
@@ -296,6 +299,7 @@ function WorldScene({
 
       <CozyBuildings
         activeZoneId={nearZone?.id ?? null}
+        hideLabels={isModalOpen}
         onSelectZone={(zone) => {
           clickTargetRef.current = zone.interactionPoint;
           onOpenZone(zone);
@@ -312,6 +316,7 @@ function WorldScene({
         emojiReaction={emojis[selfId]}
         drink={drink}
         voiceActive={voiceActive}
+        hideLabels={isModalOpen}
       />
 
       {remotePlayers.map((remote) => (
@@ -320,6 +325,7 @@ function WorldScene({
           remote={remote}
           speechBubble={bubbles[remote.id]}
           emojiReaction={emojis[remote.id]}
+          hideLabels={isModalOpen}
         />
       ))}
 

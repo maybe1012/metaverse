@@ -6,10 +6,13 @@
   #root {
     height: 100%;
     margin: 0;
-    font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+    font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    letter-spacing: -0.015em;
     overflow: hidden;
-    background-color: #130d2e;
-    color: #4a3b32;
+    background-color: #0b1026;
+    color: #1e293b;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }

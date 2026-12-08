@@ -5,7 +5,7 @@ interface VirtualJoystickProps {
   onChange: (vec: { x: number; y: number }) => void;
 }
 
-const MAX_RADIUS = 38;
+const MAX_RADIUS = 30;
 
 export function VirtualJoystick({ onChange }: VirtualJoystickProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
@@ -56,15 +56,15 @@ export function VirtualJoystick({ onChange }: VirtualJoystickProps) {
         reset();
       }}
       onPointerCancel={() => reset()}
-      className={`relative flex h-24 w-24 touch-none select-none items-center justify-center rounded-full border-2 shadow-xl backdrop-blur-md transition ${
+      className={`relative flex h-20 w-20 touch-none select-none items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition ${
         active
-          ? 'border-[#FF9EBB] bg-[#1F1736]/65'
-          : 'border-white/55 bg-[#1F1736]/45'
+          ? 'border-rose-300/80 bg-slate-900/75'
+          : 'border-white/25 bg-slate-950/45'
       }`}
     >
-      <div className="pointer-events-none h-12 w-12 rounded-full border border-white/20" />
+      <div className="pointer-events-none h-10 w-10 rounded-full border border-white/15" />
       <div
-        className="pointer-events-none absolute h-10 w-10 rounded-full border-2 border-white bg-gradient-to-br from-[#FFB7CE] to-[#FF85A9] shadow-md"
+        className="pointer-events-none absolute h-9 w-9 rounded-full border border-white/80 bg-gradient-to-br from-rose-300 to-rose-400 shadow-md"
         style={{
           transform: `translate(${knob.x}px, ${knob.y}px)`
         }}

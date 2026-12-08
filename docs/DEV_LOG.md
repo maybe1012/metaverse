@@ -123,3 +123,20 @@
 ### 3. 검증 결과
 - 브라우저 실화면 QA (`1280×720` 데스크톱 & `390×844` 모바일): 콘솔/페이지 에러 0건, `/assets/*` 50개 리소스 모두 HTTP 200 로드, 바닥 HDRI 반사 눈부심 완화
 - `npm run verify`: 웹 11개 + 서버 20개 = **총 31개 테스트**, `typecheck`, `lint`, `build` 100% 통과
+
+
+---
+
+## [2026-12-08 15:56] 아바타 교체(`Michelle.glb`) · `Pretendard` 폰트 · 3D/HUD 겹침 및 바닥 정리
+
+### 1. 개선 사항 (사용자 피드백 반영)
+- **여성 휴머노이드 아바타 (`PastelAvatar.tsx`)**: 차가운 메탈 로봇(`Xbot.glb`) 메쉬를 스타일리시한 여성 캐릭터(`Michelle.glb`)로 교체하고, `SkeletonUtils.retargetClip` + 월드 본 축 오프셋 정렬 + `.bones[...]` 트랙명 정규화로 `idle`/`walk` 골격 애니메이션을 콘솔 에러 없이 완벽 연동했습니다.
+- **폰트 업그레이드 (`index.html`, `index.css`)**: 시스템 기본 폰트(맑은 고딕) 폴백 대신 `Pretendard Variable` 웹폰트와 `-webkit-font-smoothing: antialiased`를 적용했습니다.
+- **화면 겹침 & 시각 결함 제거 (`App.tsx`, `CozyBuildings.tsx`, `FloatingSpaceIsland.tsx`)**:
+  - 3D `<Html>` 태그에 `zIndexRange={[5, 0]}` 적용 및 모달 오픈 시 숨김 처리, 평소에는 축약 간판(`스터디`·`영화관`·`오락실`·`카페`·`노래방`)만 표시해 중앙 시야 겹침 제거
+  - 모바일(`390×844`) 상단 필(`1명`, `전체뷰`, `프로필`) `whitespace-nowrap shrink-0` 적용으로 1줄 정렬 보장
+  - 광장 바닥 흰 사각형 반사 및 벤치 폴리곤 깨짐을 깔끔한 월넛 우드·스틸 벤치 및 분수 받침으로 교체
+
+### 2. 검증 결과
+- 브라우저 실화면 QA (`1280×720` & `390×844`): 콘솔/페이지 에러 0건, `Michelle` 직립 대기 자세(`idle`) 및 깔끔한 광장·HUD 확인
+- `npm run verify`: 웹 11개 + 서버 20개 = **31개 테스트**, `typecheck`, `lint`, `build` 100% 통과

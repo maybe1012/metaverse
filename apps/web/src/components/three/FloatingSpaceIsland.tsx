@@ -3,12 +3,10 @@ import {
   Float,
   MeshReflectorMaterial,
   Sparkles,
-  Stars,
-  useGLTF
+  Stars
 } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { BackSide, type Group, type ShaderMaterial } from 'three';
-import { ZONES } from '../../world/zones';
 import { usePbrTextureSet } from './usePbrMaterialProps';
 
 interface FloatingSpaceIslandProps {
@@ -89,23 +87,46 @@ function StreetBench({
   position: [number, number, number];
   rotationY?: number;
 }) {
-  const { scene } = useGLTF('/assets/models/bench/modular_street_seating_1k.gltf');
-  const cloned = useMemo(() => {
-    const c = scene.clone();
-    c.traverse((obj) => {
-      if ('castShadow' in obj) obj.castShadow = true;
-      if ('receiveShadow' in obj) obj.receiveShadow = true;
-    });
-    return c;
-  }, [scene]);
+  const woodTex = usePbrTextureSet('wood', 2, 1);
 
   return (
-    <primitive
-      object={cloned}
-      position={[position[0], position[1] + 0.28, position[2]]}
-      rotation={[0, rotationY, 0]}
-      scale={0.95}
-    />
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Walnut Timber Seat */}
+      <mesh position={[0, 0.44, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.95, 0.1, 0.58]} />
+        <meshStandardMaterial
+          map={woodTex.map}
+          normalMap={woodTex.normalMap}
+          roughnessMap={woodTex.roughnessMap}
+          color="#B58B68"
+          roughness={0.55}
+        />
+      </mesh>
+      {/* Walnut Backrest */}
+      <mesh position={[0, 0.78, -0.24]} rotation={[-0.14, 0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.95, 0.34, 0.08]} />
+        <meshStandardMaterial
+          map={woodTex.map}
+          normalMap={woodTex.normalMap}
+          roughnessMap={woodTex.roughnessMap}
+          color="#B58B68"
+          roughness={0.55}
+        />
+      </mesh>
+      {/* Brushed Steel Legs & Armrests */}
+      {[-0.78, 0.78].map((lx) => (
+        <group key={lx}>
+          <mesh position={[lx, 0.22, 0]} castShadow>
+            <boxGeometry args={[0.08, 0.44, 0.5]} />
+            <meshStandardMaterial color="#1E293B" metalness={0.85} roughness={0.28} />
+          </mesh>
+          <mesh position={[lx, 0.62, -0.02]} castShadow>
+            <boxGeometry args={[0.07, 0.3, 0.48]} />
+            <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.28} />
+          </mesh>
+        </group>
+      ))}
+    </group>
   );
 }
 
@@ -419,8 +440,12 @@ export function FloatingSpaceIsland({ onGroundClick }: FloatingSpaceIslandProps)
             mirror={0.75}
           />
         </mesh>
-        {/* Sleek Steel Sculpture Spire */}
-        <group ref={spireRef} position={[0, 1.35, 0]}>
+        {/* Central Granite Pedestal + Sleek Steel Sculpture Spire */}
+        <mesh position={[0, 0.56, 0]} castShadow>
+          <cylinderGeometry args={[0.55, 0.65, 0.35, 24]} />
+          <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.35} />
+        </mesh>
+        <group ref={spireRef} position={[0, 1.5, 0]}>
           <mesh castShadow>
             <cylinderGeometry args={[0.14, 0.34, 1.7, 16]} />
             <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.15} />
@@ -432,30 +457,11 @@ export function FloatingSpaceIsland({ onGroundClick }: FloatingSpaceIslandProps)
         </group>
       </group>
 
-      {/* Real Photogrammetry City Street Benches */}
+      {/* Sleek Architectural Benches */}
       <Suspense fallback={null}>
-        <StreetBench position={[-4.2, 0, 3.2]} rotationY={Math.PI * 0.12} />
-        <StreetBench position={[4.2, 0, 3.2]} rotationY={-Math.PI * 0.12} />
+        <StreetBench position={[-4.2, 0, 3.3]} rotationY={Math.PI * 0.14} />
+        <StreetBench position={[4.2, 0, 3.3]} rotationY={-Math.PI * 0.14} />
       </Suspense>
-
-      {/* Crosswalk Stone Walkways to 5 Modern Buildings */}
-      {ZONES.map((zone) => {
-        const [tx, tz] = zone.interactionPoint;
-        const angle = Math.atan2(tx, tz);
-        const dist = Math.hypot(tx, tz);
-        return (
-          <mesh
-            key={zone.id}
-            position={[tx * 0.52, 0.024, tz * 0.52]}
-            rotation={[-Math.PI / 2, 0, -angle]}
-            receiveShadow
-            onClick={handleGround}
-          >
-            <planeGeometry args={[1.65, Math.max(2, dist - 7.5)]} />
-            <meshStandardMaterial color="#CBD5E1" roughness={0.65} />
-          </mesh>
-        );
-      })}
 
       {/* Architectural Planter Trees */}
       {treePositions.map((pos, idx) => (

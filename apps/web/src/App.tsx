@@ -122,42 +122,37 @@ export function App() {
         isModalOpen={Boolean(openZone || isAvatarModalOpen)}
       />
 
-      {/* Mobile-First Top Glass HUD */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col gap-2 p-3 sm:p-4">
+      {/* Clean Minimal Top HUD */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 p-3 sm:p-4">
         <div className="flex items-center justify-between gap-2">
-          {/* Brand + Live Count */}
-          <div className="pointer-events-auto flex items-center gap-2 rounded-3xl border border-white/25 bg-[#1F1736]/75 px-3.5 py-2 text-white shadow-lg backdrop-blur-md">
-            <Sparkles className="h-4 w-4 text-[#FFE082]" />
-            <div>
-              <h1 className="text-xs font-extrabold tracking-tight sm:text-sm">MellowTown</h1>
-              <p className="text-[10px] font-medium text-[#D8CCF5]">
-                {multiplayer.connected
-                  ? `실시간 ${multiplayer.remotePlayers.length + 1}명`
-                  : '우주 힐링 섬'}
-              </p>
-            </div>
+          {/* Brand + Live Dot */}
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-3 py-1.5 text-white shadow-lg backdrop-blur-md">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <span className="text-xs font-bold tracking-tight sm:text-sm">MellowTown</span>
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-slate-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              {multiplayer.connected ? `${multiplayer.remotePlayers.length + 1}명` : '1명'}
+            </span>
           </div>
 
           {/* Right Controls: Camera View Toggle, Share, Avatar */}
-          <div className="pointer-events-auto flex items-center gap-1.5">
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() =>
                 setCameraMode((prev) => (prev === 'follow' ? 'overview' : 'follow'))
               }
-              className="flex cursor-pointer items-center gap-1.5 rounded-3xl border border-white/25 bg-[#1F1736]/75 px-3 py-2 text-[11px] font-bold text-white shadow-lg backdrop-blur-md transition hover:bg-[#2F2352]"
+              className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800/80 sm:px-3"
             >
               {cameraMode === 'follow' ? (
                 <>
-                  <Eye className="h-3.5 w-3.5 text-[#9BE3C8]" />
-                  <span className="hidden sm:inline">섬 전체보기</span>
-                  <span className="sm:hidden">전체뷰</span>
+                  <Eye className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+                  <span>전체뷰</span>
                 </>
               ) : (
                 <>
-                  <UserCheck className="h-3.5 w-3.5 text-[#FF9EBB]" />
-                  <span className="hidden sm:inline">내 아바타 추적</span>
-                  <span className="sm:hidden">추적뷰</span>
+                  <UserCheck className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                  <span>추적뷰</span>
                 </>
               )}
             </button>
@@ -166,25 +161,25 @@ export function App() {
               type="button"
               onClick={() => void handleCopyShare()}
               aria-label="친구 초대"
-              className="flex cursor-pointer items-center gap-1 rounded-3xl border border-white/25 bg-[#1F1736]/75 px-3 py-2 text-[11px] font-bold text-white shadow-lg backdrop-blur-md transition hover:bg-[#2F2352]"
+              className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800/80"
             >
-              <Share2 className="h-3.5 w-3.5 text-[#FFE082]" />
-              <span className="hidden sm:inline">{copiedToast ? '복사됨!' : '초대'}</span>
+              <Share2 className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+              {copiedToast && <span>복사됨</span>}
             </button>
 
             <button
               type="button"
               onClick={() => setIsAvatarModalOpen(true)}
-              className="flex cursor-pointer items-center gap-1.5 rounded-3xl border border-white/40 bg-white/95 px-3 py-2 text-[11px] font-extrabold text-[#4A3B32] shadow-lg transition hover:bg-[#FFEAF2]"
+              className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-white/95 px-2.5 py-1.5 text-[11px] font-bold text-slate-900 shadow-lg transition hover:bg-rose-50 sm:px-3"
             >
-              <Palette className="h-3.5 w-3.5 text-[#FF85A9]" />
-              <span>꾸미기</span>
+              <Palette className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+              <span>프로필</span>
             </button>
           </div>
         </div>
 
-        {/* Horizontal Scrollable Space Warp Strip (Mobile-Friendly!) */}
-        <nav className="no-scrollbar pointer-events-auto flex items-center gap-1.5 overflow-x-auto pb-1 sm:justify-center">
+        {/* Sleek Horizontal Space Quick-Warp Bar */}
+        <nav className="no-scrollbar pointer-events-auto flex items-center gap-1.5 overflow-x-auto sm:justify-center">
           {ZONES.map((zone) => {
             const isNear = nearZone?.id === zone.id;
             return (
@@ -196,10 +191,10 @@ export function App() {
                   setTargetOverride(zone.interactionPoint);
                   updateStatusBadge(zone.statusBadge);
                 }}
-                className={`shrink-0 cursor-pointer rounded-2xl border px-3 py-1.5 text-xs font-extrabold shadow-md backdrop-blur-md transition ${
+                className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold shadow-md backdrop-blur-md transition ${
                   isNear
-                    ? 'border-[#FFE082] bg-[#FF9EBB] text-white'
-                    : 'border-white/25 bg-[#1F1736]/70 text-[#FFFDF9] hover:bg-[#2E234E]'
+                    ? 'border-amber-300 bg-rose-400 text-white'
+                    : 'border-white/15 bg-slate-950/60 text-slate-100 hover:bg-slate-800/80'
                 }`}
               >
                 {zone.emoji} {zone.name.split(' ').pop()}
@@ -209,9 +204,9 @@ export function App() {
         </nav>
       </header>
 
-      {/* Bottom-Left: Mobile Virtual Thumbstick + Gesture Hint */}
+      {/* Bottom-Left: Compact Virtual Thumbstick */}
       {!openZone && !isAvatarModalOpen && (
-        <div className="pointer-events-none fixed bottom-4 left-3 z-20 flex flex-col items-start gap-2 sm:bottom-5 sm:left-5">
+        <div className="pointer-events-none fixed bottom-4 left-4 z-30 flex flex-col items-start gap-1.5">
           <div className="pointer-events-auto">
             <VirtualJoystick
               onChange={(vec) => {
@@ -219,9 +214,9 @@ export function App() {
               }}
             />
           </div>
-          <div className="hidden rounded-full border border-white/20 bg-[#1F1736]/65 px-3 py-1 text-[10px] font-medium text-[#E8DDFC] backdrop-blur-md md:block">
-            조이스틱/WASD 이동 · 드래그 회전 · 휠/핀치 확대·축소
-          </div>
+          <span className="hidden rounded-full bg-slate-950/55 px-2.5 py-0.5 text-[10px] font-medium text-slate-300 backdrop-blur-md md:inline-block">
+            WASD/조이스틱 이동 · 드래그 회전 · 휠 확대/축소
+          </span>
         </div>
       )}
 
@@ -232,15 +227,15 @@ export function App() {
             initial={{ opacity: 0, y: 16, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.92 }}
-            className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4"
+            className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4"
           >
             <button
               type="button"
               onClick={() => setOpenZone(nearZone)}
-              className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border-2 border-white bg-gradient-to-r from-[#FF9EBB] to-[#FF85A9] px-5 py-3 text-sm font-extrabold text-white shadow-xl transition active:scale-95"
+              className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-white/60 bg-gradient-to-r from-rose-400 to-pink-500 px-5 py-2.5 text-xs font-bold text-white shadow-xl transition active:scale-95 sm:text-sm"
             >
               <span>{nearZone.emoji}</span>
-              <span>{nearZone.name} 들어가기</span>
+              <span>{nearZone.name} 입장</span>
             </button>
           </motion.div>
         )}
@@ -248,7 +243,7 @@ export function App() {
 
       {/* Bottom-Right: Quick Emoji & Chat Drawer Toggle */}
       {!openZone && !isAvatarModalOpen && (
-        <div className="pointer-events-none fixed right-3 bottom-4 z-20 flex flex-col items-end gap-2 sm:right-5 sm:bottom-5">
+        <div className="pointer-events-none fixed right-4 bottom-4 z-30 flex flex-col items-end gap-2">
           <AnimatePresence>
             {isChatOpen && (
               <motion.div

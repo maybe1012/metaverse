@@ -7,6 +7,7 @@ import { usePbrTextureSet } from './usePbrMaterialProps';
 
 interface CozyBuildingsProps {
   activeZoneId: SpaceId | null;
+  hideLabels?: boolean;
   onSelectZone: (zone: ZoneConfig) => void;
 }
 
@@ -81,29 +82,40 @@ function PortalPad({
   );
 }
 
+const SHORT_LABELS: Record<SpaceId, string> = {
+  study: '스터디',
+  cinema: '영화관',
+  arcade: '오락실',
+  cafe: '카페',
+  karaoke: '노래방'
+};
+
 function BuildingSign({
   zone,
   isHighlighted,
+  hideLabel,
   onSelect,
-  y = 5.4
+  y = 4.9
 }: {
   zone: ZoneConfig;
   isHighlighted: boolean;
+  hideLabel?: boolean;
   onSelect: () => void;
   y?: number;
 }) {
+  if (hideLabel) return null;
   return (
-    <Html position={[0, y, 0]} center>
+    <Html position={[0, y, 0]} center zIndexRange={[5, 0]}>
       <button
         type="button"
         onClick={onSelect}
-        className={`cursor-pointer whitespace-nowrap rounded-xl border px-3 py-1 text-[11px] font-bold tracking-tight shadow-xl backdrop-blur-md transition-transform hover:scale-105 ${
+        className={`cursor-pointer whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight shadow-md backdrop-blur-md transition-all hover:scale-105 ${
           isHighlighted
-            ? 'border-amber-300 bg-slate-900/95 text-amber-300'
-            : 'border-white/30 bg-slate-950/85 text-slate-100'
+            ? 'border-amber-300 bg-slate-900/95 px-3 py-1 text-amber-200'
+            : 'border-white/25 bg-slate-950/65 text-slate-100'
         }`}
       >
-        {zone.emoji} {zone.name}
+        {zone.emoji} {isHighlighted ? zone.name : SHORT_LABELS[zone.id]}
       </button>
     </Html>
   );
@@ -261,10 +273,12 @@ function ModernGlassShell({
 function ModernStudyLoft({
   zone,
   isHighlighted,
+  hideLabels,
   onSelect
 }: {
   zone: ZoneConfig;
   isHighlighted: boolean;
+  hideLabels?: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -282,7 +296,7 @@ function ModernStudyLoft({
         <boxGeometry args={[3.6, 0.65, 2.8]} />
         <meshStandardMaterial color="#1E293B" metalness={0.7} roughness={0.35} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.3} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.0} />
     </ModernGlassShell>
   );
 }
@@ -290,10 +304,12 @@ function ModernStudyLoft({
 function MetroCinema({
   zone,
   isHighlighted,
+  hideLabels,
   onSelect
 }: {
   zone: ZoneConfig;
   isHighlighted: boolean;
+  hideLabels?: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -314,7 +330,7 @@ function MetroCinema({
         <boxGeometry args={[3.3, 0.36, 0.06]} />
         <meshStandardMaterial color="#FDE68A" emissive="#F59E0B" emissiveIntensity={1.9} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.3} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.1} />
     </ModernGlassShell>
   );
 }
@@ -322,10 +338,12 @@ function MetroCinema({
 function ModernArcadeBar({
   zone,
   isHighlighted,
+  hideLabels,
   onSelect
 }: {
   zone: ZoneConfig;
   isHighlighted: boolean;
+  hideLabels?: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -356,7 +374,7 @@ function ModernArcadeBar({
         <boxGeometry args={[2.6, 0.14, 0.05]} />
         <meshStandardMaterial color="#38BDF8" emissive="#0EA5E9" emissiveIntensity={2.2} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.4} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.2} />
     </ModernGlassShell>
   );
 }
@@ -364,10 +382,12 @@ function ModernArcadeBar({
 function ModernRoasteryCafe({
   zone,
   isHighlighted,
+  hideLabels,
   onSelect
 }: {
   zone: ZoneConfig;
   isHighlighted: boolean;
+  hideLabels?: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -387,7 +407,7 @@ function ModernRoasteryCafe({
         <boxGeometry args={[4.4, 0.45, 3.4]} />
         <meshStandardMaterial color="#7C5840" roughness={0.55} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.3} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.0} />
     </ModernGlassShell>
   );
 }
@@ -395,10 +415,12 @@ function ModernRoasteryCafe({
 function SkyloungeKaraoke({
   zone,
   isHighlighted,
+  hideLabels,
   onSelect
 }: {
   zone: ZoneConfig;
   isHighlighted: boolean;
+  hideLabels?: boolean;
   onSelect: () => void;
 }) {
   const orbRef = useRef<Group>(null);
@@ -429,12 +451,12 @@ function SkyloungeKaraoke({
           />
         </mesh>
       </group>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.6} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.4} />
     </ModernGlassShell>
   );
 }
 
-export function CozyBuildings({ activeZoneId, onSelectZone }: CozyBuildingsProps) {
+export function CozyBuildings({ activeZoneId, hideLabels, onSelectZone }: CozyBuildingsProps) {
   return (
     <group>
       {ZONES.map((zone) => {
@@ -450,19 +472,44 @@ export function CozyBuildings({ activeZoneId, onSelectZone }: CozyBuildingsProps
             <Suspense fallback={null}>
               <group position={zone.position} rotation={[0, facingAngle, 0]}>
                 {zone.id === 'study' && (
-                  <ModernStudyLoft zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                  <ModernStudyLoft
+                    zone={zone}
+                    isHighlighted={isHighlighted}
+                    hideLabels={hideLabels}
+                    onSelect={onSelect}
+                  />
                 )}
                 {zone.id === 'cinema' && (
-                  <MetroCinema zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                  <MetroCinema
+                    zone={zone}
+                    isHighlighted={isHighlighted}
+                    hideLabels={hideLabels}
+                    onSelect={onSelect}
+                  />
                 )}
                 {zone.id === 'arcade' && (
-                  <ModernArcadeBar zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                  <ModernArcadeBar
+                    zone={zone}
+                    isHighlighted={isHighlighted}
+                    hideLabels={hideLabels}
+                    onSelect={onSelect}
+                  />
                 )}
                 {zone.id === 'cafe' && (
-                  <ModernRoasteryCafe zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                  <ModernRoasteryCafe
+                    zone={zone}
+                    isHighlighted={isHighlighted}
+                    hideLabels={hideLabels}
+                    onSelect={onSelect}
+                  />
                 )}
                 {zone.id === 'karaoke' && (
-                  <SkyloungeKaraoke zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                  <SkyloungeKaraoke
+                    zone={zone}
+                    isHighlighted={isHighlighted}
+                    hideLabels={hideLabels}
+                    onSelect={onSelect}
+                  />
                 )}
               </group>
             </Suspense>
