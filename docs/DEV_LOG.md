@@ -181,3 +181,19 @@
 
 ### 3. 검증 결과
 - `npm run verify`: 웹 14개 + 서버 21개 = **총 35개 테스트**, `typecheck`, `lint`, `build` 100% 통과
+
+
+---
+
+## [2026-12-08 16:10] 아바타 자세·지표면 접지·애니메이션 정상화 (`HVGirl.glb` 네이티브 전환)
+
+### 1. 원인 진단
+- 기존 `Michelle.glb` + `Xbot.glb` 조합은 두 Mixamo GLB의 루트/본 바인드 축(`Character` 회전 및 다리 본 롤 각도)이 달라 `SkeletonUtils.retargetClip` 후에도 **상체가 땅을 보듯 앞으로 꺾이고 발이 뒤틀리며 공중에 뜨는 현상**이 발생했습니다.
+
+### 2. 해결 및 구현 (`PastelAvatar.tsx`)
+- 리타겟팅을 완전히 제거하고 자체 `Idle`·`Walking` 애니메이션을 포함한 여성 휴머노이드 `HVGirl.glb`를 적용했습니다.
+- GLTF 스킨드 바운딩 박스/관절 계측을 통해 스케일(`0.074`, 약 `1.73m`)과 바닥 접지 오프셋(`y = +0.002`)을 보정하고 `+Z` 정면 방향을 이동 회전(`Math.atan2`)과 일치시켰습니다.
+- 각 아바타 인스턴스마다 재질을 독립 클론해 `T-shirt` 파츠에만 사용자 선택 퍼스널 컬러(`profile.color`)가 깔끔하게 입혀지도록 구현하고, 미사용 `Michelle.glb` / `Xbot.glb` 파일을 제거했습니다.
+
+### 3. 검증 결과
+- `npm run verify`: `typecheck` + `lint` + `test`(웹 14개 + 서버 21개 = **35개 통과**) + `build` 100% 통과

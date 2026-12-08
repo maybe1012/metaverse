@@ -1,16 +1,8 @@
 import { Suspense, forwardRef, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html, useAnimations, useGLTF } from '@react-three/drei';
-import {
-  AnimationClip,
-  Matrix4,
-  Quaternion,
-  Vector3,
-  type Group,
-  type Mesh,
-  type SkinnedMesh
-} from 'three';
-import { clone, retargetClip, type RetargetClipOptions } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Color, type Group, type Mesh, type MeshStandardMaterial } from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export type AccessoryType = 'ribbon' | 'cat-ears' | 'star-pin';
 
@@ -34,129 +26,77 @@ interface PastelAvatarProps {
   hideLabels?: boolean;
 }
 
-interface ExtendedRetargetOptions extends RetargetClipOptions {
-  preserveBonePositions?: boolean;
-  localOffsets?: Record<string, Matrix4>;
-}
+const HVGIRL_MODEL_PATH = '/assets/models/HVGirl.glb';
+// Native skinned height of HVGirl.glb is ~23.41 units (minY ~= -0.027); scale to ~1.73m and seat soles at y = 0.
+const HVGIRL_SCALE = 0.074;
+const HVGIRL_GROUND_OFFSET_Y = 0.002;
 
-function findFirstSkinnedMesh(root: Group): SkinnedMesh | null {
-  let found: SkinnedMesh | null = null;
-  root.traverse((obj) => {
-    if (!found && (obj as SkinnedMesh).isSkinnedMesh) {
-      found = obj as SkinnedMesh;
-    }
-  });
-  return found;
-}
-
-function buildRetargetedClips(
-  targetRoot: Group,
-  sourceRoot: Group,
-  sourceAnimations: AnimationClip[]
-): AnimationClip[] {
-  const targetClone = clone(targetRoot) as Group;
-  const sourceClone = clone(sourceRoot) as Group;
-  targetClone.updateMatrixWorld(true);
-  sourceClone.updateMatrixWorld(true);
-
-  const targetSkinned = findFirstSkinnedMesh(targetClone);
-  const sourceSkinned = findFirstSkinnedMesh(sourceClone);
-  if (!targetSkinned || !sourceSkinned) return [];
-
-  targetSkinned.skeleton.pose();
-  sourceSkinned.skeleton.pose();
-  targetClone.updateMatrixWorld(true);
-  sourceClone.updateMatrixWorld(true);
-
-  // Align each bone's local rest axes in world space so Mixamo rigs with differing bind orientations match 1:1
-  const localOffsets: Record<string, Matrix4> = {};
-  const qTarget = new Quaternion();
-  const qSource = new Quaternion();
-  for (const tBone of targetSkinned.skeleton.bones) {
-    const sBone = sourceSkinned.skeleton.bones.find((b) => b.name === tBone.name);
-    if (!sBone) continue;
-    tBone.getWorldQuaternion(qTarget);
-    sBone.getWorldQuaternion(qSource);
-    const offsetQ = qSource.clone().invert().multiply(qTarget);
-    localOffsets[tBone.name] = new Matrix4().makeRotationFromQuaternion(offsetQ);
-  }
-
-  const options: ExtendedRetargetOptions = {
-    hip: 'mixamorigHips',
-    preserveBoneMatrix: false,
-    preserveBonePositions: true,
-    useTargetMatrix: true,
-    hipInfluence: new Vector3(0, 0, 0),
-    hipPosition: new Vector3(),
-    localOffsets,
-    getBoneName: (bone) => bone.name
-  };
-
-  const clips: AnimationClip[] = [];
-  for (const clip of sourceAnimations) {
-    if (clip.name !== 'idle' && clip.name !== 'walk') continue;
-    const retargeted = retargetClip(targetSkinned, sourceSkinned, clip, options);
-    retargeted.name = clip.name;
-    retargeted.tracks = retargeted.tracks
-      .filter((t) => !t.name.endsWith('.position'))
-      .map((t) => {
-        t.name = t.name.replace(/^\.bones\[([^\]]+)\]/, '$1');
-        return t;
-      });
-    clips.push(retargeted);
-  }
-  return clips;
-}
-
-function HumanoidMichelle({
+function HumanoidGirlAvatar({
+  shirtColor,
   isMoving,
   isMovingRef
 }: {
+  shirtColor: string;
   isMoving: boolean;
   isMovingRef?: React.MutableRefObject<boolean>;
 }) {
   const modelRef = useRef<Group>(null);
-  const { scene } = useGLTF('/assets/models/Michelle.glb');
-  const { scene: xbotScene, animations: xbotAnimations } = useGLTF('/assets/models/Xbot.glb');
+  const { scene, animations } = useGLTF(HVGIRL_MODEL_PATH);
 
   const clonedScene = useMemo(() => {
     const cloned = clone(scene) as Group;
     cloned.traverse((obj) => {
-      if ((obj as Mesh).isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
+      if (!(obj as Mesh).isMesh) return;
+      const mesh = obj as Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      // Clone materials per avatar instance so T-shirt tinting never leaks between players.
+      if (Array.isArray(mesh.material)) {
+        mesh.material = mesh.material.map((m) => m.clone());
+      } else if (mesh.material) {
+        mesh.material = mesh.material.clone();
       }
     });
     return cloned;
   }, [scene]);
 
-  const retargetedClips = useMemo(
-    () => buildRetargetedClips(scene as Group, xbotScene as Group, xbotAnimations),
-    [scene, xbotScene, xbotAnimations]
-  );
+  useEffect(() => {
+    const tint = new Color(shirtColor);
+    clonedScene.traverse((obj) => {
+      if (!(obj as Mesh).isMesh) return;
+      const mesh = obj as Mesh;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (mat && mat.name === 'T-shirt' && 'color' in mat) {
+          (mat as MeshStandardMaterial).color.copy(tint);
+        }
+      }
+    });
+  }, [clonedScene, shirtColor]);
 
-  const { actions } = useAnimations(retargetedClips, modelRef);
-  const prevMovingRef = useRef<boolean | null>(null);
+  const { actions } = useAnimations(animations, modelRef);
+  const prevMovingRef = useRef<boolean>(false);
 
   useEffect(() => {
-    const idleAction = actions.idle;
+    prevMovingRef.current = false;
+    const idleAction = actions.Idle;
     if (idleAction) {
       idleAction.reset().fadeIn(0.2).play();
     }
     return () => {
       idleAction?.fadeOut(0.15);
-      actions.walk?.fadeOut(0.15);
+      actions.Walking?.fadeOut(0.15);
     };
   }, [actions]);
 
   useFrame(() => {
     const moving = isMovingRef ? isMovingRef.current : isMoving;
     if (prevMovingRef.current === moving) return;
-    prevMovingRef.current = moving;
 
-    const idle = actions.idle;
-    const walk = actions.walk;
+    const idle = actions.Idle;
+    const walk = actions.Walking;
     if (!idle || !walk) return;
+    prevMovingRef.current = moving;
 
     if (moving) {
       idle.fadeOut(0.18);
@@ -169,13 +109,16 @@ function HumanoidMichelle({
 
   return (
     <group ref={modelRef}>
-      <primitive object={clonedScene} scale={1.08} />
+      <primitive
+        object={clonedScene}
+        scale={HVGIRL_SCALE}
+        position={[0, HVGIRL_GROUND_OFFSET_Y, 0]}
+      />
     </group>
   );
 }
 
-useGLTF.preload('/assets/models/Michelle.glb');
-useGLTF.preload('/assets/models/Xbot.glb');
+useGLTF.preload(HVGIRL_MODEL_PATH);
 
 export const PastelAvatar = forwardRef<Group, PastelAvatarProps>(function PastelAvatar(
   {
@@ -218,7 +161,11 @@ export const PastelAvatar = forwardRef<Group, PastelAvatarProps>(function Pastel
           </mesh>
         }
       >
-        <HumanoidMichelle isMoving={isMoving} isMovingRef={isMovingRef} />
+        <HumanoidGirlAvatar
+          shirtColor={profile.color}
+          isMoving={isMoving}
+          isMovingRef={isMovingRef}
+        />
       </Suspense>
 
       {/* Optional Held Drink Prop */}
