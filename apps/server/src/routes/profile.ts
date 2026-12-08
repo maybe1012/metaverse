@@ -26,6 +26,7 @@ export function createProfileRouter() {
         nickname?: string;
         avatarColor?: string;
         accessory?: string;
+        appearanceJson?: string;
       };
       const profile = await ensureUserProfile(body);
       res.json({ profile });

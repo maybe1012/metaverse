@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cameraRelativeMovement,
+  clampIndoorPosition,
   clampJoystickVector,
   computeProximityVolume,
   lerpAngle
@@ -36,5 +37,11 @@ describe('movementMath', () => {
     expect(computeProximityVolume(0, 0, 15, 0, 2.5, 11)).toBe(0);
     const mid = computeProximityVolume(0, 0, 6.75, 0, 2.5, 11);
     expect(mid).toBeCloseTo(0.5, 1);
+  });
+
+  it('clamps indoor coordinates within room bounds', () => {
+    const bounds = { minX: -5.2, maxX: 5.2, minZ: -4.2, maxZ: 4.2 };
+    expect(clampIndoorPosition(-10, 8, bounds)).toEqual([-5.2, 4.2]);
+    expect(clampIndoorPosition(2.5, -1.5, bounds)).toEqual([2.5, -1.5]);
   });
 });

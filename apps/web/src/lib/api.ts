@@ -1,4 +1,4 @@
-import type { AvatarProfile } from '../components/three/PastelAvatar';
+import type { AvatarProfile, BackGearType } from '../components/three/PastelAvatar';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
 export const WS_URL = import.meta.env.VITE_WS_URL ?? 'ws://localhost:3001';
@@ -47,6 +47,32 @@ export function getStoredAvatarProfile(): AvatarProfile {
     };
   } catch {
     return fallback;
+  }
+}
+
+export function encodeAppearance(profile: AvatarProfile): string {
+  return JSON.stringify({
+    hairColor: profile.hairColor,
+    bottomColor: profile.bottomColor,
+    shoeColor: profile.shoeColor,
+    eyeColor: profile.eyeColor,
+    backGear: profile.backGear
+  });
+}
+
+export function parseAppearance(raw: unknown): Partial<AvatarProfile> {
+  if (typeof raw !== 'string' || !raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      ...(typeof parsed.hairColor === 'string' ? { hairColor: parsed.hairColor } : {}),
+      ...(typeof parsed.bottomColor === 'string' ? { bottomColor: parsed.bottomColor } : {}),
+      ...(typeof parsed.shoeColor === 'string' ? { shoeColor: parsed.shoeColor } : {}),
+      ...(typeof parsed.eyeColor === 'string' ? { eyeColor: parsed.eyeColor } : {}),
+      ...(typeof parsed.backGear === 'string' ? { backGear: parsed.backGear as BackGearType } : {})
+    };
+  } catch {
+    return {};
   }
 }
 

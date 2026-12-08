@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
 import type { Group, Mesh } from 'three';
 import { ZONES, type SpaceId, type ZoneConfig } from '../../world/zones';
+import { usePbrTextureSet } from './usePbrMaterialProps';
 
 interface CozyBuildingsProps {
   activeZoneId: SpaceId | null;
@@ -144,6 +145,7 @@ function SpaceModuleShell({
 }) {
   const halfW = width / 2;
   const halfD = depth / 2;
+  const hullTex = usePbrTextureSet('concrete', 3, 2);
 
   return (
     <group
@@ -155,7 +157,13 @@ function SpaceModuleShell({
       {/* Chamfered Titanium Docking Plinth */}
       <mesh position={[0, 0.14, 0]} receiveShadow>
         <boxGeometry args={[width + 0.78, 0.28, depth + 0.78]} />
-        <meshStandardMaterial color="#1E293B" metalness={0.82} roughness={0.32} />
+        <meshStandardMaterial
+          map={hullTex.map}
+          normalMap={hullTex.normalMap}
+          color="#263449"
+          metalness={0.82}
+          roughness={0.34}
+        />
       </mesh>
       <mesh position={[0, 0.28, halfD + 0.38]}>
         <boxGeometry args={[width + 0.4, 0.05, 0.06]} />
@@ -171,7 +179,13 @@ function SpaceModuleShell({
       {/* Insulated Rear Composite Bulkhead Wall */}
       <mesh position={[0, height / 2 + 0.28, -halfD + 0.12]} castShadow receiveShadow>
         <boxGeometry args={[width, height, 0.24]} />
-        <meshStandardMaterial color={hullColor} metalness={0.65} roughness={0.3} />
+        <meshStandardMaterial
+          map={hullTex.map}
+          normalMap={hullTex.normalMap}
+          color={hullColor}
+          metalness={0.65}
+          roughness={0.32}
+        />
       </mesh>
 
       {/* Corner Aerospace Structural Ribs */}
@@ -284,7 +298,7 @@ function OrbitalStudyModule({
         <sphereGeometry args={[1.05, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshPhysicalMaterial color="#A7F3D0" roughness={0.08} transparent opacity={0.36} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.55} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={3.25} />
     </SpaceModuleShell>
   );
 }
@@ -317,7 +331,7 @@ function HoloCinemaPod({
         <boxGeometry args={[2.55, 0.24, 0.05]} />
         <meshStandardMaterial color="#FB7185" emissive="#FB7185" emissiveIntensity={2.0} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.55} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={3.25} />
     </SpaceModuleShell>
   );
 }
@@ -367,7 +381,7 @@ function SimArcadePod({
           <meshStandardMaterial color="#E0F2FE" emissive="#38BDF8" emissiveIntensity={2.0} />
         </mesh>
       </group>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.6} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={3.25} />
     </SpaceModuleShell>
   );
 }
@@ -396,7 +410,7 @@ function OrbitalLoungeCafe({
         <boxGeometry args={[3.1, 0.05, 2.1]} />
         <meshStandardMaterial color="#FBCFE8" emissive="#F472B6" emissiveIntensity={0.85} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.45} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={3.25} />
     </SpaceModuleShell>
   );
 }
@@ -437,7 +451,7 @@ function StarlightVocalStage({
           />
         </mesh>
       </group>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.75} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={3.25} />
     </SpaceModuleShell>
   );
 }

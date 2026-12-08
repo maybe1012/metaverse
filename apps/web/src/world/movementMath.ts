@@ -64,3 +64,24 @@ export function computeProximityVolume(
   return Number((1 - (dist - fullRadius) / (maxRadius - fullRadius)).toFixed(3));
 }
 
+export interface IndoorBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/**
+ * Clamps indoor room coordinates safely inside walls and doorway zones.
+ */
+export function clampIndoorPosition(
+  x: number,
+  z: number,
+  bounds: IndoorBounds
+): [number, number] {
+  return [
+    Math.max(bounds.minX, Math.min(bounds.maxX, x)),
+    Math.max(bounds.minZ, Math.min(bounds.maxZ, z))
+  ];
+}
+

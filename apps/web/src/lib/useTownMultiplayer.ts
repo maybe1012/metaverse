@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Client, type Room } from 'colyseus.js';
-import type { AccessoryType, AvatarProfile } from '../components/three/PastelAvatar';
+import type { AccessoryType, AvatarProfile, BackGearType } from '../components/three/PastelAvatar';
 import { computeProximityVolume } from '../world/movementMath';
-import { WS_URL } from './api';
+import { encodeAppearance, parseAppearance, WS_URL } from './api';
 
 export interface RemotePlayer {
   id: string;
   nickname: string;
   avatarColor: string;
   accessory: AccessoryType;
+  hairColor?: string;
+  bottomColor?: string;
+  shoeColor?: string;
+  eyeColor?: string;
+  backGear?: BackGearType;
   statusBadge: string;
   drink: string;
   oxVote: string;
@@ -50,9 +55,13 @@ export interface DiceRollEvent {
   timestamp: number;
 }
 
+interface RawPlayerState extends Omit<RemotePlayer, 'hairColor' | 'bottomColor' | 'shoeColor' | 'eyeColor' | 'backGear'> {
+  appearanceJson?: string;
+}
+
 interface RawTownState {
   players?: {
-    forEach: (cb: (val: RemotePlayer, key: string) => void) => void;
+    forEach: (cb: (val: RawPlayerState, key: string) => void) => void;
   };
   karaokeCurrent?: KaraokeQueueItem;
   karaokeQueue?: Iterable<KaraokeQueueItem>;
@@ -216,6 +225,7 @@ export function useTownMultiplayer(profile: AvatarProfile) {
         nickname: profile.nickname,
         avatarColor: profile.color,
         accessory: profile.accessory,
+        appearanceJson: encodeAppearance(profile),
         statusBadge: profile.statusBadge
       })
       .then((room) => {
@@ -233,11 +243,13 @@ export function useTownMultiplayer(profile: AvatarProfile) {
             if (key === room.sessionId) {
               setSelfOxVote((p.oxVote as '' | 'O' | 'X') || '');
             } else {
+              const parsedAppearance = parseAppearance(p.appearanceJson);
               others.push({
                 id: key,
                 nickname: p.nickname,
                 avatarColor: p.avatarColor,
                 accessory: (p.accessory as AccessoryType) || 'ribbon',
+                ...parsedAppearance,
                 statusBadge: p.statusBadge,
                 drink: p.drink,
                 oxVote: p.oxVote || '',
@@ -367,12 +379,29 @@ export function useTownMultiplayer(profile: AvatarProfile) {
   }, [roomCode]);
 
   useEffect(() => {
+    const appearanceJson = JSON.stringify({
+      hairColor: profile.hairColor,
+      bottomColor: profile.bottomColor,
+      shoeColor: profile.shoeColor,
+      eyeColor: profile.eyeColor,
+      backGear: profile.backGear
+    });
     roomRef.current?.send('profile', {
       nickname: profile.nickname,
       avatarColor: profile.color,
-      accessory: profile.accessory
+      accessory: profile.accessory,
+      appearanceJson
     });
-  }, [profile.nickname, profile.color, profile.accessory]);
+  }, [
+    profile.nickname,
+    profile.color,
+    profile.accessory,
+    profile.hairColor,
+    profile.bottomColor,
+    profile.shoeColor,
+    profile.eyeColor,
+    profile.backGear
+  ]);
 
   useEffect(() => {
     if (profile.statusBadge !== undefined) {

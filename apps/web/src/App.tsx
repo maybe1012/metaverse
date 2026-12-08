@@ -38,6 +38,7 @@ import {
 import { ZONES, type ZoneConfig } from './world/zones';
 import {
   apiRequest,
+  encodeAppearance,
   formatClock,
   getStoredAvatarProfile,
   getUserId,
@@ -56,7 +57,6 @@ export function App() {
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [activityModalTab, setActivityModalTab] = useState<ActivityTab | null>(null);
   const [isPlayMenuOpen, setIsPlayMenuOpen] = useState(false);
-  const [targetOverride, setTargetOverride] = useState<[number, number] | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>('follow');
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [quickChat, setQuickChat] = useState('');
@@ -90,16 +90,15 @@ export function App() {
         userId: getUserId(),
         nickname: next.nickname,
         avatarColor: next.color,
-        accessory: next.accessory
+        accessory: next.accessory,
+        appearanceJson: encodeAppearance(next)
       })
     }).catch(() => {
       // Offline mode keeps localStorage profile
     });
   }, []);
 
-  const clearTargetOverride = useCallback(() => {
-    setTargetOverride(null);
-  }, []);
+  const clearTargetOverride = useCallback(() => {}, []);
 
   const handleCopyShare = async () => {
     try {
@@ -205,7 +204,7 @@ export function App() {
           setActivityModalTab('ox');
         }}
         onMoveSync={multiplayer.sendMove}
-        targetOverride={targetOverride}
+        targetOverride={null}
         onClearTargetOverride={clearTargetOverride}
         nearZone={nearZone}
         onNearZoneChange={setNearZone}
@@ -314,9 +313,19 @@ export function App() {
             </button>
           </header>
 
-          {/* Compact Non-Blocking Bottom Space Quick Dock */}
+          {/* Compact Non-Blocking Bottom Space Quick Dock & Indoor Joystick */}
           {!isAnyModalOpen && (
-            <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3">
+            <>
+              <div className="pointer-events-none fixed bottom-20 left-3 z-30 sm:bottom-4 sm:left-4">
+                <div className="pointer-events-auto">
+                  <VirtualJoystick
+                    onChange={(vec) => {
+                      joystickRef.current = vec;
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3">
               {activeInterior === 'study' && (
                 <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-emerald-300/35 bg-slate-950/85 px-4 py-2 text-white shadow-2xl backdrop-blur-md">
                   <Headphones className="h-4 w-4 text-emerald-300" />
@@ -426,7 +435,8 @@ export function App() {
                   </button>
                 </div>
               )}
-            </div>
+              </div>
+            </>
           )}
         </>
       ) : (
@@ -509,19 +519,15 @@ export function App() {
         </div>
 
         {/* Sleek Horizontal Space Quick-Warp Bar */}
-        <nav className="no-scrollbar pointer-events-auto flex items-center gap-1.5 overflow-x-auto sm:justify-center">
+        <nav className="no-scrollbar pointer-events-auto flex items-center justify-center gap-1 overflow-x-auto sm:gap-1.5">
           {ZONES.map((zone) => {
             const isNear = nearZone?.id === zone.id;
             return (
               <button
                 key={zone.id}
                 type="button"
-                onClick={() => {
-                  setCameraMode('follow');
-                  setTargetOverride(zone.interactionPoint);
-                  updateStatusBadge(zone.statusBadge);
-                }}
-                className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold shadow-md backdrop-blur-md transition ${
+                onClick={() => enterZone(zone)}
+                className={`shrink-0 cursor-pointer rounded-full border px-2 py-1 text-[10px] font-semibold shadow-md backdrop-blur-md transition sm:px-3 sm:text-[11px] ${
                   isNear
                     ? 'border-amber-300 bg-rose-400 text-white'
                     : 'border-white/15 bg-slate-950/60 text-slate-100 hover:bg-slate-800/80'

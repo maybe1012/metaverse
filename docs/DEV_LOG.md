@@ -350,3 +350,29 @@
 
 ### 3. 검증 결과
 - `npm run verify`: `typecheck` + `lint` + `test`(웹 16개 + 서버 21개 = **총 37개 통과**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-08 21:25] Phase 2 전체 완주 (Issue #8 ~ #12): 실내 자유 이동 · 4개 테마 실사화 · Playwright E2E 시각 QA
+
+### 1. 주요 구현 사항
+1. **Issue #8 — 실내 자유 보행 & 아바타 풀 파츠 영구·실시간 동기화**
+   - `IndoorPlayerRig.tsx` 및 `clampIndoorPosition`(`movementMath.ts`)을 도입해 스터디카페뿐 아니라 영화관·오락실·카페·노래방 모든 실내에서 바닥 클릭·WASD·조이스틱 보행 및 의자/소파 클릭 착석·자동 기립이 동작합니다.
+   - `schema.prisma`, `TownRoom.ts`, `profile.ts`, `useTownMultiplayer.ts`, `api.ts`에 `appearanceJson`을 추가해 `hairColor`, `bottomColor`, `shoeColor`, `eyeColor`, `backGear`까지 PostgreSQL과 멀티플레이어 방에 실시간 동기화합니다.
+   - `PastelAvatar.tsx`의 `미니 백팩` 높이를 어깨선 뒤로 자연스럽게 내리고 피부 톤(`#EED0BE`)을 부드럽게 보정했습니다.
+2. **Issue #9 — 영화관·오락실·카페·노래방 4개 공간 Polyhaven 1K 실사화**
+   - `SpaceThemedInteriors.tsx`의 4개 공간을 Polyhaven 1K 실사 가구(`ArmChair_01`, `Sofa_01`, `GreenChair_01`, `bar_chair_round_01`, `CoffeeCart_01`, `Shelf_01`, `potted_plant_02`, `hanging_industrial_lamp`), PBR 우드/콘크리트 질감, `ContactShadows` 및 이름표 없는 배경 NPC로 전면 업그레이드했습니다.
+3. **Issue #10 & #11 — SF 우주 정거장 PBR 디테일·프레이밍 & 모바일 UX**
+   - `FloatingSpaceIsland.tsx`, `CozyBuildings.tsx`, `MetaverseCanvas.tsx`에 아스팔트·콘크리트 PBR 맵, `ContactShadows`를 적용하고, 5개 우주 모듈 간판 높이와 광장 초기 카메라(`[0, 8.6, 15.6]`) 및 공유 스크린 키오스크 위치를 화면 안에 온전히 들어오도록 조정했습니다.
+   - `VirtualJoystick.tsx` 터치 이벤트 격리, `apps/web/index.html` SVG 파비콘 추가(404 제거), 모바일(`390×844`) 상단 공간 퀵바 5종 폭 맞춤 및 1탭 즉시 입장을 적용했습니다.
+4. **Issue #12 — Playwright E2E 자동 검증 & 실렌더링 스크린샷 QA (`scripts/e2e-verify.mjs`)**
+   - 헤드리스 Chromium(`playwright-core` + SwiftShader WebGL)으로 데스크톱(`1280×720`) 및 모바일(`390×844`) 전 공간(광장, 드레스룸, 스터디카페, 영화관, 오락실, 카페, 노래방) 스크린샷 11장을 직접 검사해 발견한 시각 결함(영화관·OX 플로팅 라벨 세로 줄바꿈, 스터디카페 북동쪽 책장 뒷면 노출 및 전방 기둥 시야 가림, 노래방 소파 NPC 공중 착석 및 무대 버튼 이름표 겹침, 모바일 상단 칩 잘림)을 모두 수정 후 재검증했습니다.
+
+### 2. 검증 결과
+- **`npm run test:e2e`**: 데스크톱(`1280×720`) + 모바일(`390×844`) 전 동선 통과 (`E2E verification passed: 0 console errors, 0 page errors, mobile overflow=false`)
+- **`npm run verify`**:
+  - `typecheck` (`web` + `server`): **PASS**
+  - `lint` (`web` + `server`): **PASS** (0 errors, 0 warnings)
+  - `test`: Web **17 tests (5 files)** + Server **21 tests (11 files)** = **총 38 tests 100% PASS**
+  - `build` (`vite build` + `tsc`): **PASS**

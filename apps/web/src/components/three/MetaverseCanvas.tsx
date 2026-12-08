@@ -91,6 +91,11 @@ function RemoteAvatarItem({
         nickname: remote.nickname,
         color: remote.avatarColor,
         accessory: remote.accessory,
+        hairColor: remote.hairColor,
+        bottomColor: remote.bottomColor,
+        shoeColor: remote.shoeColor,
+        eyeColor: remote.eyeColor,
+        backGear: remote.backGear,
         statusBadge: remote.statusBadge
       }}
       position={[remote.x, 0, remote.z]}
@@ -148,12 +153,12 @@ function WorldScene({
     }
   }, [targetOverride, onClearTargetOverride]);
 
-  // Reset camera nicely to main plaza deck view when entering/returning to plaza
+  // Reset camera nicely to main plaza deck view showing all 5 docking modules cleanly
   useEffect(() => {
-    camera.position.set(0, 6.8, 12.6);
+    camera.position.set(0, 8.6, 15.6);
     const controls = controlsRef.current;
     if (controls) {
-      controls.target.set(posRef.current[0], 1.0, posRef.current[2]);
+      controls.target.set(posRef.current[0], 0.9, 0.8);
       controls.update();
     }
   }, [camera]);
@@ -301,8 +306,8 @@ function WorldScene({
         intensity={1.7}
         color="#E0F2FE"
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
         shadow-bias={-0.0005}
         shadow-normalBias={0.03}
         shadow-camera-left={-25}
@@ -327,7 +332,7 @@ function WorldScene({
         maxDistance={65}
         minPolarAngle={0.22}
         maxPolarAngle={Math.PI * 0.43}
-        target={[0, 1.0, 3.2]}
+        target={[0, 0.9, 0.8]}
       />
 
       <FloatingSpaceIsland
@@ -410,9 +415,9 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      dpr={[1, 1.5]}
       gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
-      camera={{ position: [0, 6.8, 12.6], fov: 46 }}
+      camera={{ position: [0, 8.6, 15.6], fov: 46 }}
       className="h-full w-full touch-none"
     >
       {props.activeInterior !== 'plaza' ? (
@@ -432,8 +437,15 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
           {props.activeInterior === 'study' && (
             <StudyCafeInterior
               profile={props.profile}
+              selfId={props.selfId}
               remotePlayers={props.remotePlayers}
+              bubbles={props.bubbles}
+              emojis={props.emojis}
+              drink={props.drink}
+              voiceActive={props.voiceActive}
               isStudying={props.isStudying}
+              joystickRef={props.joystickRef}
+              keysPressed={keysPressed}
               hideLabels={props.isModalOpen}
             />
           )}
@@ -446,6 +458,8 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
               emojis={props.emojis}
               drink={props.drink}
               voiceActive={props.voiceActive}
+              joystickRef={props.joystickRef}
+              keysPressed={keysPressed}
               hideLabels={props.isModalOpen}
               onOpenFeatureModal={props.onOpenFeatureModal}
             />
@@ -459,6 +473,8 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
               emojis={props.emojis}
               drink={props.drink}
               voiceActive={props.voiceActive}
+              joystickRef={props.joystickRef}
+              keysPressed={keysPressed}
               hideLabels={props.isModalOpen}
               onOpenFeatureModal={props.onOpenFeatureModal}
             />
@@ -472,6 +488,8 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
               emojis={props.emojis}
               drink={props.drink}
               voiceActive={props.voiceActive}
+              joystickRef={props.joystickRef}
+              keysPressed={keysPressed}
               hideLabels={props.isModalOpen}
               onOpenFeatureModal={props.onOpenFeatureModal}
             />
@@ -485,6 +503,8 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
               emojis={props.emojis}
               drink={props.drink}
               voiceActive={props.voiceActive}
+              joystickRef={props.joystickRef}
+              keysPressed={keysPressed}
               hideLabels={props.isModalOpen}
               onOpenFeatureModal={props.onOpenFeatureModal}
             />

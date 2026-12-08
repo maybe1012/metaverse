@@ -8,6 +8,7 @@ export interface ProfileInput {
   nickname?: string;
   avatarColor?: string;
   accessory?: string;
+  appearanceJson?: string;
 }
 
 const VALID_HEX = /^#[0-9a-fA-F]{6}$/;
@@ -31,14 +32,17 @@ export async function ensureUserProfile(input: ProfileInput) {
     typeof input.accessory === 'string' && input.accessory.trim().length > 0
       ? input.accessory.trim().slice(0, 24)
       : 'ribbon';
+  const appearanceJson =
+    typeof input.appearanceJson === 'string' ? input.appearanceJson.trim().slice(0, 256) : '';
 
   return prisma.userProfile.upsert({
     where: { id },
-    create: { id, nickname, avatarColor, accessory },
+    create: { id, nickname, avatarColor, accessory, appearanceJson },
     update: {
       ...(input.nickname ? { nickname } : {}),
       ...(input.avatarColor ? { avatarColor } : {}),
-      ...(input.accessory ? { accessory } : {})
+      ...(input.accessory ? { accessory } : {}),
+      ...(input.appearanceJson !== undefined ? { appearanceJson } : {})
     }
   });
 }

@@ -1,5 +1,5 @@
 import { Suspense, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { ContactShadows, RoundedBox, useGLTF } from '@react-three/drei';
 import { DoubleSide, type Group } from 'three';
 import { ClampedOrbitControls } from './ClampedOrbitControls';
@@ -7,6 +7,7 @@ import {
   DistinctCafePatron,
   type DistinctPatronPersona
 } from './DistinctCafePatron';
+import { IndoorPlayerRig, type IndoorTarget } from './IndoorPlayerRig';
 import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
 import { usePbrTextureSet } from './usePbrMaterialProps';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
@@ -18,8 +19,15 @@ import {
 
 interface StudyCafeInteriorProps {
   profile: AvatarProfile;
+  selfId: string;
   remotePlayers: RemotePlayer[];
+  bubbles: Record<string, string>;
+  emojis: Record<string, string>;
+  drink: string;
+  voiceActive: boolean;
   isStudying: boolean;
+  joystickRef: React.MutableRefObject<{ x: number; y: number }>;
+  keysPressed: React.MutableRefObject<Set<string>>;
   hideLabels?: boolean;
 }
 
@@ -287,9 +295,18 @@ function HangingPendant({ position }: { position: [number, number, number] }) {
  * Photoreal 360-degree sunlit glass conservatory over oak floors + exterior meadow veranda deck
  * opening straight onto the Clarens Midday green hill HDRI panorama.
  */
-function MeadowConservatoryArchitecture() {
+function MeadowConservatoryArchitecture({
+  onWalkFloor
+}: {
+  onWalkFloor: (x: number, z: number) => void;
+}) {
   const woodTex = usePbrTextureSet('wood', 7, 5);
   const concreteTex = usePbrTextureSet('concrete', 3, 2);
+
+  const handleFloorClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    onWalkFloor(e.point.x, e.point.z);
+  };
 
   const glassWallPanels = useMemo(
     () => [
@@ -313,11 +330,7 @@ function MeadowConservatoryArchitecture() {
       [3.4, -4.9],
       [6.8, -4.9],
       [-6.8, 0],
-      [6.8, 0],
-      [-6.8, 4.9],
-      [-1.6, 4.9],
-      [1.6, 4.9],
-      [6.8, 4.9]
+      [6.8, 0]
     ],
     []
   );
@@ -325,7 +338,13 @@ function MeadowConservatoryArchitecture() {
   return (
     <group>
       {/* Natural Stone/Timber Ground Apron & Extended Sunlit Veranda overlooking HDRI hills */}
-      <RoundedBox position={[0, -0.04, 0.9]} args={[17.8, 0.09, 15.2]} radius={0.03} receiveShadow>
+      <RoundedBox
+        position={[0, -0.04, 0.9]}
+        args={[17.8, 0.09, 15.2]}
+        radius={0.03}
+        receiveShadow
+        onClick={handleFloorClick}
+      >
         <meshStandardMaterial
           map={woodTex.map}
           normalMap={woodTex.normalMap}
@@ -346,7 +365,12 @@ function MeadowConservatoryArchitecture() {
       </mesh>
 
       {/* Warm Rich Indoor Oak Flooring */}
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh
+        position={[0, 0.01, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+        onClick={handleFloorClick}
+      >
         <planeGeometry args={[13.6, 9.8]} />
         <meshStandardMaterial
           map={woodTex.map}
@@ -503,11 +527,25 @@ function LivingCoStudier({
 
 export function StudyCafeInterior({
   profile,
+  selfId,
   remotePlayers,
+  bubbles,
+  emojis,
+  drink,
+  voiceActive,
   isStudying,
+  joystickRef,
+  keysPressed,
   hideLabels
 }: StudyCafeInteriorProps) {
   const onlineStudiers = remotePlayers.filter((p) => p.statusBadge.includes('열공'));
+  const [walkTarget, setWalkTarget] = useState<IndoorTarget | null>(null);
+  const seqRef = useRef(0);
+
+  const moveTo = (x: number, z: number, seatRotY?: number, seatElevationY?: number) => {
+    seqRef.current += 1;
+    setWalkTarget({ x, z, seatRotY, seatElevationY, seq: seqRef.current });
+  };
 
   return (
     <>
@@ -518,8 +556,8 @@ export function StudyCafeInterior({
         intensity={1.95}
         color="#FFE4B8"
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
         shadow-camera-left={-10}
@@ -531,8 +569,8 @@ export function StudyCafeInterior({
       />
 
       <ClampedOrbitControls
-        initialCameraPosition={[0.5, 4.1, 7.2]}
-        initialTarget={[0.2, 1.0, 0.2]}
+        initialCameraPosition={[0.4, 3.85, 6.2]}
+        initialTarget={[0.2, 1.0, -0.2]}
         minDistance={3.0}
         maxDistance={13.5}
         minPolarAngle={0.22}
@@ -544,10 +582,18 @@ export function StudyCafeInterior({
       />
 
       <Suspense fallback={null}>
-        <MeadowConservatoryArchitecture />
+        <MeadowConservatoryArchitecture onWalkFloor={(x, z) => moveTo(x, z)} />
       </Suspense>
 
-      <ContactShadows position={[0, 0.014, 0]} opacity={0.34} scale={16} blur={2.1} far={2.4} resolution={512} />
+      <ContactShadows
+        position={[0, 0.014, 0]}
+        opacity={0.34}
+        scale={16}
+        blur={2.1}
+        far={2.4}
+        resolution={256}
+        frames={1}
+      />
 
       {/* Photoreal Polyhaven Cafe Zones */}
       <Suspense fallback={null}>
@@ -569,13 +615,20 @@ export function StudyCafeInterior({
           <ClonedGltfAsset url={MODEL_URLS.pottedPlant} position={[-2.15, 1.01, -0.05]} scale={0.5} />
         </group>
         {[-1.35, 0, 1.35].map((bx) => (
-          <ClonedGltfAsset
+          <group
             key={bx}
-            url={MODEL_URLS.barChair}
-            position={[bx, 0, -3.55]}
-            rotation={[0, Math.PI, 0]}
-            scale={0.96}
-          />
+            onClick={(e) => {
+              e.stopPropagation();
+              if (bx !== 1.35) moveTo(bx, -3.55, Math.PI, 0.18);
+            }}
+          >
+            <ClonedGltfAsset
+              url={MODEL_URLS.barChair}
+              position={[bx, 0, -3.55]}
+              rotation={[0, Math.PI, 0]}
+              scale={0.96}
+            />
+          </group>
         ))}
 
         {/* Zone B: Diagonal Communal Oak Study Table ([2.25, 0, 1.25], -14 deg) */}
@@ -590,12 +643,19 @@ export function StudyCafeInterior({
           <ClonedGltfAsset url={MODEL_URLS.laptop} position={[0.18, 0.76, -0.16]} rotation={[0, Math.PI, 0]} scale={0.68} />
           <CoffeeCupProp position={[-0.28, 0.76, -0.18]} color="#A7F3D0" />
         </group>
-        <ClonedGltfAsset
-          url={MODEL_URLS.greenChair}
-          position={[PLAYER_SEAT[0], 0, PLAYER_SEAT[1]]}
-          rotation={[0, PLAYER_YAW, 0]}
-          scale={0.94}
-        />
+        <group
+          onClick={(e) => {
+            e.stopPropagation();
+            moveTo(PLAYER_SEAT[0], PLAYER_SEAT[1], PLAYER_YAW, 0);
+          }}
+        >
+          <ClonedGltfAsset
+            url={MODEL_URLS.greenChair}
+            position={[PLAYER_SEAT[0], 0, PLAYER_SEAT[1]]}
+            rotation={[0, PLAYER_YAW, 0]}
+            scale={0.94}
+          />
+        </group>
         <ClonedGltfAsset
           url={MODEL_URLS.greenChair}
           position={[MINJI_SEAT[0], 0, MINJI_SEAT[1]]}
@@ -608,12 +668,19 @@ export function StudyCafeInterior({
         <ClonedGltfAsset url={MODEL_URLS.lantern} position={[-2.25, 0.42, 1.35]} scale={0.72} />
         <CoffeeCupProp position={[-2.62, 0.42, 1.5]} color="#FDE68A" />
         <OpenStudyNotebook position={[-2.15, 0.43, 1.65]} rotationY={-0.35} />
-        <ClonedGltfAsset
-          url={MODEL_URLS.sofa}
-          position={[-3.55, 0, 1.55]}
-          rotation={[0, Math.PI * 0.46, 0]}
-          scale={0.95}
-        />
+        <group
+          onClick={(e) => {
+            e.stopPropagation();
+            moveTo(-3.4, 1.55, Math.PI * 0.46, 0);
+          }}
+        >
+          <ClonedGltfAsset
+            url={MODEL_URLS.sofa}
+            position={[-3.55, 0, 1.55]}
+            rotation={[0, Math.PI * 0.46, 0]}
+            scale={0.95}
+          />
+        </group>
         <ClonedGltfAsset
           url={MODEL_URLS.armchair}
           position={[YUJIN_SEAT[0], 0, YUJIN_SEAT[1]]}
@@ -635,8 +702,8 @@ export function StudyCafeInterior({
           rotation={[0, -Math.PI * 0.48, 0]}
           scale={0.8}
         />
-        <PopulatedBookshelf position={[5.6, 0, -4.65]} rotationY={Math.PI} />
-        <PopulatedBookshelf position={[4.55, 0, -4.65]} rotationY={Math.PI} />
+        <PopulatedBookshelf position={[5.6, 0, -4.65]} rotationY={0} />
+        <PopulatedBookshelf position={[4.55, 0, -4.65]} rotationY={0} />
         <PopulatedBookshelf position={[-6.45, 0, -0.3]} rotationY={Math.PI / 2} />
 
         {/* Fresh Indoor Potted Plants around Window Corners */}
@@ -650,19 +717,25 @@ export function StudyCafeInterior({
         <LivingCoStudier key={seed.id} seed={seed} hideLabels={hideLabels} />
       ))}
 
-      {/* Local User Avatar Seated at Communal Oak Table with Notebook, Laptop & Sunlight */}
-      <PastelAvatar
+      {/* Local User Avatar: starts seated studying, freely stands up & walks or sits anywhere */}
+      <IndoorPlayerRig
         profile={{
           ...profile,
           statusBadge: isStudying ? '📚 열공 중' : '📚 스터디카페'
         }}
-        position={[PLAYER_SEAT[0], 0, PLAYER_SEAT[1]]}
-        rotationY={PLAYER_YAW}
-        poseMode="study-seated"
-        studyPhase="auto"
-        isMoving={false}
+        initialPos={PLAYER_SEAT}
+        initialRotY={PLAYER_YAW}
+        initialSeated
+        bounds={{ minX: -6.0, maxX: 6.0, minZ: -3.9, maxZ: 7.4 }}
+        walkTarget={walkTarget}
+        joystickRef={joystickRef}
+        keysPressed={keysPressed}
+        isModalOpen={Boolean(hideLabels)}
+        speechBubble={bubbles[selfId]}
+        emojiReaction={emojis[selfId]}
+        drink={drink}
+        voiceActive={voiceActive}
         hideAuraRing
-        hideLabels={hideLabels}
       />
 
       {/* Online Friends studying together at the Bar Counter */}
@@ -673,6 +746,11 @@ export function StudyCafeInterior({
             nickname: friend.nickname,
             color: friend.avatarColor,
             accessory: friend.accessory,
+            hairColor: friend.hairColor,
+            bottomColor: friend.bottomColor,
+            shoeColor: friend.shoeColor,
+            eyeColor: friend.eyeColor,
+            backGear: friend.backGear,
             statusBadge: friend.statusBadge
           }}
           position={[idx === 0 ? -1.35 : 0, 0.18, -3.55]}

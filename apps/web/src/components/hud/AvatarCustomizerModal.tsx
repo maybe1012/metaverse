@@ -243,18 +243,22 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
           {/* Left: Live 360 Rotating 3D Dressing Preview */}
           <div className="flex flex-col gap-2">
             <div className="relative h-60 w-full overflow-hidden rounded-2xl border border-[#F3E4DC] bg-gradient-to-b from-[#E0F2FE] via-[#FFF7F0] to-[#FDE2E8] shadow-inner md:h-72">
-              <Canvas camera={{ position: [0, 0.25, 2.35], fov: 38 }} shadows dpr={[1, 2]}>
-                <ambientLight intensity={1.1} />
-                <directionalLight position={[2, 4, 3]} intensity={1.4} castShadow />
-                <pointLight position={[-2, 2, 2]} intensity={0.7} color="#FFD6E6" />
-                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.92, 0]} receiveShadow>
+              <Canvas
+                camera={{ position: [0, 0.14, 2.55], fov: 40 }}
+                dpr={[1, 1.5]}
+                gl={{ antialias: true, preserveDrawingBuffer: true }}
+              >
+                <hemisphereLight args={['#FFFDF9', '#FDE2E8', 1.55]} />
+                <directionalLight position={[1.2, 2.4, 3.2]} intensity={1.15} color="#FFF8F0" />
+                <pointLight position={[-1.8, 1.2, 2.2]} intensity={0.65} color="#FFE4E6" />
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.82, 0]}>
                   <circleGeometry args={[0.72, 32]} />
-                  <meshStandardMaterial color="#FFFDF9" roughness={0.5} />
+                  <meshStandardMaterial color="#FFFDF9" roughness={0.55} />
                 </mesh>
                 <Suspense fallback={null}>
                   <PastelAvatar
                     profile={draftProfile}
-                    position={[0, -0.9, 0]}
+                    position={[0, -0.8, 0]}
                     hideAuraRing
                     hideLabels
                   />
@@ -266,7 +270,7 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
                   autoRotateSpeed={1.6}
                   minPolarAngle={Math.PI * 0.36}
                   maxPolarAngle={Math.PI * 0.48}
-                  target={[0, -0.02, 0]}
+                  target={[0, 0.04, 0]}
                 />
               </Canvas>
               <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-950/60 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">

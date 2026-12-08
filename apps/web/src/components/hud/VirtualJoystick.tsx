@@ -45,6 +45,8 @@ export function VirtualJoystick({ onChange }: VirtualJoystickProps) {
         setActive(true);
         updateFromClient(e.clientX, e.clientY);
       }}
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
       onPointerMove={(e) => {
         if (pointerIdRef.current !== e.pointerId) return;
         e.stopPropagation();

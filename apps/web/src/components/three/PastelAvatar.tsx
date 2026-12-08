@@ -147,9 +147,9 @@ function HeadWearable({
       )}
 
       {accessory === 'star-pin' && (
-        <group position={[0.075, 0.31, 0.095]} rotation={[0.1, 0.3, -0.3]}>
+        <group position={[0.088, 0.245, 0.105]} rotation={[0.1, 0.4, -0.35]}>
           <mesh>
-            <octahedronGeometry args={[0.032, 0]} />
+            <octahedronGeometry args={[0.02, 0]} />
             <meshStandardMaterial color="#FDE68A" emissive="#FBBF24" emissiveIntensity={0.85} metalness={0.5} roughness={0.2} />
           </mesh>
         </group>
@@ -213,8 +213,8 @@ function BackWearable({
   return (
     <group scale={BONE_TO_METER_SCALE}>
       {backGear === 'backpack' && (
-        <group position={[0, 0.14, -0.125]} rotation={[-0.08, 0, 0]}>
-          <RoundedBox args={[0.21, 0.26, 0.11]} radius={0.035} smoothness={4} castShadow>
+        <group position={[0, 0.02, -0.118]} rotation={[-0.06, 0, 0]}>
+          <RoundedBox args={[0.2, 0.24, 0.1]} radius={0.035} smoothness={4} castShadow>
             <meshStandardMaterial color={accentColor} roughness={0.62} />
           </RoundedBox>
           <RoundedBox position={[0, -0.05, -0.045]} args={[0.15, 0.11, 0.04]} radius={0.02} smoothness={3}>
@@ -327,6 +327,8 @@ function HumanoidGirlAvatar({
         const m = mat as MeshStandardMaterial;
         if (m.name === 'T-shirt') {
           m.color.copy(shirtTint);
+        } else if (m.name === 'skin') {
+          m.color.set('#EED0BE');
         } else if (m.name === 'hair' && hairTint) {
           m.color.copy(hairTint);
         } else if (m.name === 'short' && bottomTint) {

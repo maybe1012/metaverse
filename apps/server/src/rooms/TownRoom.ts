@@ -7,6 +7,7 @@ export class PlayerState extends Schema {
   @type('string') nickname = '멜로우친구';
   @type('string') avatarColor = '#FF9EBB';
   @type('string') accessory = 'ribbon';
+  @type('string') appearanceJson = '';
   @type('string') statusBadge = '🌸 산책 중';
   @type('string') drink = '';
   @type('string') oxVote = '';
@@ -39,6 +40,7 @@ export interface JoinOptions {
   nickname?: string;
   avatarColor?: string;
   accessory?: string;
+  appearanceJson?: string;
   statusBadge?: string;
 }
 
@@ -52,6 +54,7 @@ interface ProfilePayload {
   nickname?: string;
   avatarColor?: string;
   accessory?: string;
+  appearanceJson?: string;
 }
 
 interface RtcSignalPayload {
@@ -110,6 +113,9 @@ export class TownRoom extends Room<TownState> {
       }
       if (typeof payload.accessory === 'string') {
         player.accessory = payload.accessory.slice(0, 24);
+      }
+      if (typeof payload.appearanceJson === 'string') {
+        player.appearanceJson = payload.appearanceJson.slice(0, 256);
       }
     });
 
@@ -266,6 +272,8 @@ export class TownRoom extends Room<TownState> {
     player.nickname = sanitizeNickname(options?.nickname);
     player.avatarColor = typeof options?.avatarColor === 'string' ? options.avatarColor : '#FF9EBB';
     player.accessory = typeof options?.accessory === 'string' ? options.accessory : 'ribbon';
+    player.appearanceJson =
+      typeof options?.appearanceJson === 'string' ? options.appearanceJson.slice(0, 256) : '';
     player.statusBadge =
       typeof options?.statusBadge === 'string' ? options.statusBadge.slice(0, 28) : '🌸 산책 중';
     player.x = (Math.random() - 0.5) * 4;

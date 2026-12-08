@@ -1,14 +1,17 @@
 import { Suspense, useMemo, useRef } from 'react';
 import {
+  ContactShadows,
   Float,
   Html,
   MeshReflectorMaterial,
+  RoundedBox,
   Sparkles,
   Stars,
   useGLTF
 } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { BackSide, DoubleSide, type Group, type ShaderMaterial } from 'three';
+import { usePbrTextureSet } from './usePbrMaterialProps';
 
 interface FloatingSpaceIslandProps {
   onGroundClick: (x: number, z: number) => void;
@@ -318,12 +321,12 @@ function HydroponicBioDome({ position }: { position: [number, number, number] })
         <cylinderGeometry args={[0.08, 0.12, 1.0, 10]} />
         <meshStandardMaterial color="#5C4433" roughness={0.85} />
       </mesh>
-      <mesh position={[0, 1.55, 0]}>
-        <dodecahedronGeometry args={[0.48, 1]} />
+      <mesh position={[0, 1.52, 0]}>
+        <sphereGeometry args={[0.45, 14, 14]} />
         <meshStandardMaterial color="#34D399" roughness={0.72} />
       </mesh>
-      <mesh position={[-0.28, 1.32, 0.2]}>
-        <dodecahedronGeometry args={[0.32, 1]} />
+      <mesh position={[-0.26, 1.32, 0.2]}>
+        <sphereGeometry args={[0.3, 12, 12]} />
         <meshStandardMaterial color="#4ADE80" roughness={0.72} />
       </mesh>
       {/* Pressurized Crystal Bio-Dome Shield */}
@@ -376,6 +379,9 @@ function SciFiLoungeBench({
  * Compact 13m Titanium Space Station Observation Deck with radial metallic conduits.
  */
 function SpaceStationDeck({ onGroundClick }: { onGroundClick: (x: number, z: number) => void }) {
+  const concreteTex = usePbrTextureSet('concrete', 4, 4);
+  const deckTex = usePbrTextureSet('asphalt', 6, 6);
+
   const handleGround = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     onGroundClick(e.point.x, e.point.z);
@@ -388,13 +394,27 @@ function SpaceStationDeck({ onGroundClick }: { onGroundClick: (x: number, z: num
       {/* Heavy Aerospace Titanium Hull Foundation (r = 13.1m) */}
       <mesh position={[0, -0.45, 0]} receiveShadow onClick={handleGround}>
         <cylinderGeometry args={[13.1, 12.2, 0.9, 64]} />
-        <meshStandardMaterial color="#334155" roughness={0.36} metalness={0.78} />
+        <meshStandardMaterial
+          map={concreteTex.map}
+          normalMap={concreteTex.normalMap}
+          roughnessMap={concreteTex.roughnessMap}
+          color="#475569"
+          roughness={0.38}
+          metalness={0.76}
+        />
       </mesh>
 
       {/* Outer Dark Composite Docking Apron */}
       <mesh position={[0, 0.014, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={handleGround}>
         <ringGeometry args={[4.9, 12.6, 64]} />
-        <meshStandardMaterial color="#18243A" roughness={0.44} metalness={0.62} />
+        <meshStandardMaterial
+          map={deckTex.map}
+          normalMap={deckTex.normalMap}
+          roughnessMap={deckTex.roughnessMap}
+          color="#243552"
+          roughness={0.46}
+          metalness={0.58}
+        />
       </mesh>
 
       {/* 8 Radial Structural Expansion Ribs */}
@@ -413,7 +433,13 @@ function SpaceStationDeck({ onGroundClick }: { onGroundClick: (x: number, z: num
       {/* Inner Pearl-Silver Observation Lounge Core */}
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={handleGround}>
         <circleGeometry args={[4.95, 64]} />
-        <meshStandardMaterial color="#CBD5E1" roughness={0.38} metalness={0.35} />
+        <meshStandardMaterial
+          map={concreteTex.map}
+          normalMap={concreteTex.normalMap}
+          color="#D6E0EC"
+          roughness={0.38}
+          metalness={0.32}
+        />
       </mesh>
 
       {/* Cyan Energy Conduit Rings */}
@@ -580,6 +606,15 @@ export function FloatingSpaceIsland({
 
       <StationPylonLights />
       <CentralHologramCore />
+      <ContactShadows
+        position={[0, 0.024, 0]}
+        opacity={0.3}
+        scale={24}
+        blur={2.0}
+        far={2.4}
+        resolution={256}
+        frames={1}
+      />
 
       {/* Lounge Seating, Orbital Barista Cart & Ambient Glow */}
       <Suspense fallback={null}>
@@ -601,29 +636,28 @@ export function FloatingSpaceIsland({
         <ClonedProp url="/assets/models/lantern/Lantern_01_1k.gltf" position={[2.1, 0.03, 0.5]} scale={1.1} />
       </Suspense>
 
-      {/* Shared Holographic Deck Viewscreen */}
+      {/* Shared Holographic Deck Viewscreen (compact courtyard kiosk inside viewport) */}
       <group
-        position={[0, 0, 8.6]}
-        rotation={[0, Math.PI, 0]}
+        position={[-4.2, 0, 3.9]}
+        rotation={[0, Math.PI * 0.28, 0]}
         onClick={(e) => {
           e.stopPropagation();
           onOpenSharedScreen?.();
         }}
       >
-        <mesh position={[-1.55, 1.25, 0]} castShadow>
-          <cylinderGeometry args={[0.07, 0.1, 2.5, 10]} />
+        <mesh position={[-1.02, 0.88, 0]} castShadow>
+          <cylinderGeometry args={[0.055, 0.08, 1.76, 10]} />
           <meshStandardMaterial color="#334155" metalness={0.88} roughness={0.24} />
         </mesh>
-        <mesh position={[1.55, 1.25, 0]} castShadow>
-          <cylinderGeometry args={[0.07, 0.1, 2.5, 10]} />
+        <mesh position={[1.02, 0.88, 0]} castShadow>
+          <cylinderGeometry args={[0.055, 0.08, 1.76, 10]} />
           <meshStandardMaterial color="#334155" metalness={0.88} roughness={0.24} />
         </mesh>
-        <mesh position={[0, 1.85, 0]} castShadow>
-          <boxGeometry args={[3.55, 2.04, 0.16]} />
+        <RoundedBox position={[0, 1.38, 0]} args={[2.35, 1.36, 0.12]} radius={0.05} castShadow>
           <meshStandardMaterial color="#0F172A" metalness={0.85} roughness={0.22} />
-        </mesh>
-        <mesh position={[0, 1.85, 0.09]}>
-          <planeGeometry args={[3.22, 1.76]} />
+        </RoundedBox>
+        <mesh position={[0, 1.38, 0.07]}>
+          <planeGeometry args={[2.14, 1.16]} />
           <meshStandardMaterial
             color={sharedVideoId ? '#E0F2FE' : '#1E293B'}
             emissive={sharedVideoId ? '#38BDF8' : '#0284C7'}
@@ -631,7 +665,7 @@ export function FloatingSpaceIsland({
           />
         </mesh>
         {!hideLabels && (
-          <Html position={[0, 3.12, 0]} center zIndexRange={[5, 0]}>
+          <Html position={[0, 2.28, 0]} center zIndexRange={[5, 0]}>
             <button
               type="button"
               onClick={() => onOpenSharedScreen?.()}
@@ -645,19 +679,19 @@ export function FloatingSpaceIsland({
 
       {/* Interactive OX Holo-Pads */}
       {(['O', 'X'] as const).map((choice) => {
-        const px = choice === 'O' ? -3.0 : 3.0;
+        const px = choice === 'O' ? -2.35 : 2.35;
         const color = choice === 'O' ? '#34D399' : '#FB7185';
         return (
           <group
             key={choice}
-            position={[px, 0.03, 5.8]}
+            position={[px, 0.03, 5.55]}
             onClick={(e) => {
               e.stopPropagation();
               onOxPadSelect?.(choice);
             }}
           >
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.85, 1.08, 24]} />
+              <ringGeometry args={[0.82, 1.04, 24]} />
               <meshStandardMaterial
                 color={color}
                 emissive={color}
@@ -665,7 +699,7 @@ export function FloatingSpaceIsland({
               />
             </mesh>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 0]}>
-              <circleGeometry args={[0.84, 24]} />
+              <circleGeometry args={[0.81, 24]} />
               <meshStandardMaterial color="#0F172A" transparent opacity={0.55} />
             </mesh>
             {!hideLabels && (
@@ -673,7 +707,7 @@ export function FloatingSpaceIsland({
                 <button
                   type="button"
                   onClick={() => onOxPadSelect?.(choice)}
-                  className="cursor-pointer rounded-full border border-white/25 bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm"
+                  className="cursor-pointer whitespace-nowrap rounded-full border border-white/25 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm"
                 >
                   {choice === 'O' ? '⭕ O' : '❌ X'}
                 </button>
