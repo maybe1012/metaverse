@@ -418,7 +418,10 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
       {props.activeInterior !== 'plaza' ? (
         <>
           <Suspense fallback={null}>
-            <Environment files="/assets/hdri/city_night_1k.hdr" environmentIntensity={0.35} />
+            <Environment
+              files="/assets/hdri/city_night_1k.hdr"
+              environmentIntensity={props.activeInterior === 'study' ? 0.12 : 0.35}
+            />
           </Suspense>
           {props.activeInterior === 'study' && (
             <StudyCafeInterior

@@ -1,10 +1,21 @@
 import { Suspense, forwardRef, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html, useAnimations, useGLTF } from '@react-three/drei';
-import { Color, type Group, type Mesh, type MeshStandardMaterial } from 'three';
+import {
+  Color,
+  Euler,
+  Quaternion,
+  Vector3,
+  type Group,
+  type Mesh,
+  type MeshStandardMaterial,
+  type Object3D
+} from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export type AccessoryType = 'ribbon' | 'cat-ears' | 'star-pin';
+export type AvatarPoseMode = 'stand' | 'study-seated';
+export type StudyMicroPhase = 'auto' | 'reading' | 'writing' | 'daydream' | 'sipping';
 
 export interface AvatarProfile {
   nickname: string;
@@ -24,21 +35,73 @@ interface PastelAvatarProps {
   drink?: string;
   voiceActive?: boolean;
   hideLabels?: boolean;
+  hairColor?: string;
+  poseMode?: AvatarPoseMode;
+  studyPhase?: StudyMicroPhase;
+  phaseOffset?: number;
+  hideAuraRing?: boolean;
 }
 
 const HVGIRL_MODEL_PATH = '/assets/models/HVGirl.glb';
 // Native skinned height of HVGirl.glb is ~23.41 units (minY ~= -0.027); scale to ~1.73m and seat soles at y = 0.
 const HVGIRL_SCALE = 0.074;
 const HVGIRL_GROUND_OFFSET_Y = 0.002;
+const SEATED_HIP_DROP_Y = -0.36;
+
+// Reusable scratch math objects so 60fps seated study overlays do zero GC allocations
+const _euler = new Euler();
+const _qDelta = new Quaternion();
+const _qBoneWorld = new Quaternion();
+const _qRootWorld = new Quaternion();
+const _vWorldAxis = new Vector3();
+const _vLocalAxis = new Vector3();
+
+function smoothWindow(t: number, start: number, end: number, ramp = 0.8): number {
+  if (t <= start || t >= end) return 0;
+  const fadeIn = Math.min(1, (t - start) / ramp);
+  const fadeOut = Math.min(1, (end - t) / ramp);
+  return Math.min(fadeIn, fadeOut);
+}
+
+/**
+ * Rotates a Mixamo bone around an axis expressed in the avatar root's coordinate space
+ * (e.g. (-1, 0, 0) pitches arms forward toward +Z regardless of shoulder rest obliquity).
+ */
+function rotateBoneAvatarAxis(
+  bone: Object3D | undefined,
+  avatarRoot: Object3D,
+  ax: number,
+  ay: number,
+  az: number,
+  angleRad: number
+) {
+  if (!bone || Math.abs(angleRad) < 0.0005) return;
+  bone.updateWorldMatrix(true, false);
+  bone.getWorldQuaternion(_qBoneWorld);
+  avatarRoot.getWorldQuaternion(_qRootWorld);
+
+  _vWorldAxis.set(ax, ay, az).normalize().applyQuaternion(_qRootWorld);
+  _vLocalAxis.copy(_vWorldAxis).applyQuaternion(_qBoneWorld.invert()).normalize();
+  _qDelta.setFromAxisAngle(_vLocalAxis, angleRad);
+  bone.quaternion.multiply(_qDelta);
+}
 
 function HumanoidGirlAvatar({
   shirtColor,
+  hairColor,
   isMoving,
-  isMovingRef
+  isMovingRef,
+  poseMode = 'stand',
+  studyPhase = 'auto',
+  phaseOffset = 0
 }: {
   shirtColor: string;
+  hairColor?: string;
   isMoving: boolean;
   isMovingRef?: React.MutableRefObject<boolean>;
+  poseMode?: AvatarPoseMode;
+  studyPhase?: StudyMicroPhase;
+  phaseOffset?: number;
 }) {
   const modelRef = useRef<Group>(null);
   const { scene, animations } = useGLTF(HVGIRL_MODEL_PATH);
@@ -50,7 +113,7 @@ function HumanoidGirlAvatar({
       const mesh = obj as Mesh;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      // Clone materials per avatar instance so T-shirt tinting never leaks between players.
+      // Clone materials per avatar instance so T-shirt & hair tinting never leak between players.
       if (Array.isArray(mesh.material)) {
         mesh.material = mesh.material.map((m) => m.clone());
       } else if (mesh.material) {
@@ -60,19 +123,33 @@ function HumanoidGirlAvatar({
     return cloned;
   }, [scene]);
 
+  const boneMap = useMemo(() => {
+    const map: Record<string, Object3D> = {};
+    clonedScene.traverse((obj) => {
+      if (obj.name.startsWith('mixamorig:')) {
+        map[obj.name] = obj;
+      }
+    });
+    return map;
+  }, [clonedScene]);
+
   useEffect(() => {
-    const tint = new Color(shirtColor);
+    const shirtTint = new Color(shirtColor);
+    const hairTint = hairColor ? new Color(hairColor) : null;
     clonedScene.traverse((obj) => {
       if (!(obj as Mesh).isMesh) return;
       const mesh = obj as Mesh;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const mat of mats) {
-        if (mat && mat.name === 'T-shirt' && 'color' in mat) {
-          (mat as MeshStandardMaterial).color.copy(tint);
+        if (!mat || !('color' in mat)) continue;
+        if (mat.name === 'T-shirt') {
+          (mat as MeshStandardMaterial).color.copy(shirtTint);
+        } else if (mat.name === 'hair' && hairTint) {
+          (mat as MeshStandardMaterial).color.copy(hairTint);
         }
       }
     });
-  }, [clonedScene, shirtColor]);
+  }, [clonedScene, shirtColor, hairColor]);
 
   const { actions } = useAnimations(animations, modelRef);
   const prevMovingRef = useRef<boolean>(false);
@@ -89,26 +166,97 @@ function HumanoidGirlAvatar({
     };
   }, [actions]);
 
-  useFrame(() => {
-    const moving = isMovingRef ? isMovingRef.current : isMoving;
-    if (prevMovingRef.current === moving) return;
+  useFrame(({ clock }) => {
+    const moving = poseMode === 'study-seated' ? false : isMovingRef ? isMovingRef.current : isMoving;
 
-    const idle = actions.Idle;
-    const walk = actions.Walking;
-    if (!idle || !walk) return;
-    prevMovingRef.current = moving;
-
-    if (moving) {
-      idle.fadeOut(0.18);
-      walk.reset().fadeIn(0.18).play();
-    } else {
-      walk.fadeOut(0.18);
-      idle.reset().fadeIn(0.18).play();
+    if (prevMovingRef.current !== moving) {
+      const idle = actions.Idle;
+      const walk = actions.Walking;
+      if (idle && walk) {
+        prevMovingRef.current = moving;
+        if (moving) {
+          idle.fadeOut(0.18);
+          walk.reset().fadeIn(0.18).play();
+        } else {
+          walk.fadeOut(0.18);
+          idle.reset().fadeIn(0.18).play();
+        }
+      }
     }
+
+    if (poseMode !== 'study-seated' || !modelRef.current) return;
+
+    // 1. Seated hips + bent thighs/knees
+    _qDelta.setFromEuler(_euler.set(1.38, 0, 0));
+    boneMap['mixamorig:LeftUpLeg']?.quaternion.multiply(_qDelta);
+    boneMap['mixamorig:RightUpLeg']?.quaternion.multiply(_qDelta);
+
+    _qDelta.setFromEuler(_euler.set(-1.42, 0, 0));
+    boneMap['mixamorig:LeftLeg']?.quaternion.multiply(_qDelta);
+    boneMap['mixamorig:RightLeg']?.quaternion.multiply(_qDelta);
+
+    // 2. Smooth 24-second realistic study behavior cycle: Reading/Writing -> Daydream -> Sipping Tea
+    const t = clock.getElapsedTime();
+    const cycle = (t + phaseOffset) % 24;
+
+    let writeW = 0;
+    let daydreamW = 0;
+    let sipW = 0;
+
+    if (studyPhase === 'writing') {
+      writeW = 1;
+    } else if (studyPhase === 'daydream') {
+      daydreamW = 1;
+    } else if (studyPhase === 'sipping') {
+      sipW = 1;
+    } else if (studyPhase === 'reading') {
+      writeW = 0.15;
+    } else {
+      // Automatic natural sequence: read/write (0-13s) -> glance outside / daydream (13-18.5s) -> sip tea (18.5-23s)
+      writeW = smoothWindow(cycle, 3.0, 12.8, 1.0);
+      daydreamW = smoothWindow(cycle, 13.0, 18.4, 1.1);
+      sipW = smoothWindow(cycle, 18.6, 23.2, 0.9);
+    }
+
+    // Torso lean: leans over book while studying/writing, relaxes upright when daydreaming/sipping
+    const spineForward = 0.22 - daydreamW * 0.17 - sipW * 0.12;
+    _qDelta.setFromEuler(_euler.set(spineForward, Math.sin(t * 0.7) * 0.025, 0));
+    boneMap['mixamorig:Spine']?.quaternion.multiply(_qDelta);
+
+    // Head motion: look down reading/writing, look up & scan out toward meadow while daydreaming
+    const readScanY = Math.sin(t * 1.55) * 0.085 * (1 - daydreamW);
+    const daydreamLookY = Math.sin((t + phaseOffset) * 0.85) * 0.44 * daydreamW;
+    const headPitch = 0.34 - daydreamW * 0.4 - sipW * 0.28;
+    const headTiltZ = daydreamW * 0.11;
+    _qDelta.setFromEuler(_euler.set(headPitch, readScanY + daydreamLookY, headTiltZ));
+    boneMap['mixamorig:Head']?.quaternion.multiply(_qDelta);
+
+    // Ensure world matrices reflect tilted Spine before pivoting arms relative to avatar forward (+Z)
+    modelRef.current.updateWorldMatrix(true, true);
+
+    // Left arm rests naturally on the book page edge on the desk
+    rotateBoneAvatarAxis(boneMap['mixamorig:LeftArm'], modelRef.current, -1, 0.22, 0, 0.86);
+    rotateBoneAvatarAxis(boneMap['mixamorig:LeftForeArm'], modelRef.current, -1, -0.45, 0, 0.65);
+
+    // Right arm writes small strokes on notebook OR raises warm mug during sipping window
+    const writeWave = writeW * Math.sin(t * 7.8) * 0.055;
+    const writeAdvance = writeW * Math.cos(t * 4.2) * 0.04;
+    const rightUpperPitch = 0.86 + writeAdvance + sipW * 0.26 - daydreamW * 0.22;
+    const rightForePitch = 0.66 + writeWave + sipW * 0.78 - daydreamW * 0.2;
+
+    rotateBoneAvatarAxis(boneMap['mixamorig:RightArm'], modelRef.current, -1, -0.22, 0, rightUpperPitch);
+    rotateBoneAvatarAxis(
+      boneMap['mixamorig:RightForeArm'],
+      modelRef.current,
+      -1,
+      0.48 - sipW * 0.2,
+      0,
+      rightForePitch
+    );
   });
 
   return (
-    <group ref={modelRef}>
+    <group ref={modelRef} position={[0, poseMode === 'study-seated' ? SEATED_HIP_DROP_Y : 0, 0]}>
       <primitive
         object={clonedScene}
         scale={HVGIRL_SCALE}
@@ -131,46 +279,61 @@ export const PastelAvatar = forwardRef<Group, PastelAvatarProps>(function Pastel
     emojiReaction,
     drink,
     voiceActive,
-    hideLabels = false
+    hideLabels = false,
+    hairColor,
+    poseMode = 'stand',
+    studyPhase = 'auto',
+    phaseOffset = 0,
+    hideAuraRing = false
   },
   forwardedRef
 ) {
+  const isSeated = poseMode === 'study-seated';
+
   return (
     <group ref={forwardedRef} position={position} rotation={[0, rotationY, 0]}>
       {/* Personal Color Aura Ring under feet */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}>
-        <ringGeometry args={[0.36, 0.43, 32]} />
-        <meshStandardMaterial
-          color={profile.color}
-          emissive={profile.color}
-          emissiveIntensity={1.15}
-          transparent
-          opacity={0.75}
-        />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.028, 0]}>
-        <circleGeometry args={[0.36, 24]} />
-        <meshBasicMaterial color="#090D1A" transparent opacity={0.3} />
-      </mesh>
+      {!hideAuraRing && !isSeated && (
+        <>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}>
+            <ringGeometry args={[0.36, 0.43, 32]} />
+            <meshStandardMaterial
+              color={profile.color}
+              emissive={profile.color}
+              emissiveIntensity={1.15}
+              transparent
+              opacity={0.75}
+            />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.028, 0]}>
+            <circleGeometry args={[0.36, 24]} />
+            <meshBasicMaterial color="#090D1A" transparent opacity={0.3} />
+          </mesh>
+        </>
+      )}
 
       <Suspense
         fallback={
-          <mesh position={[0, 0.9, 0]} castShadow>
-            <capsuleGeometry args={[0.22, 0.9, 8, 12]} />
+          <mesh position={[0, isSeated ? 0.65 : 0.9, 0]} castShadow>
+            <capsuleGeometry args={[0.22, 0.7, 8, 12]} />
             <meshStandardMaterial color={profile.color} roughness={0.4} />
           </mesh>
         }
       >
         <HumanoidGirlAvatar
           shirtColor={profile.color}
+          hairColor={hairColor}
           isMoving={isMoving}
           isMovingRef={isMovingRef}
+          poseMode={poseMode}
+          studyPhase={studyPhase}
+          phaseOffset={phaseOffset}
         />
       </Suspense>
 
       {/* Optional Held Drink Prop */}
       {drink && (
-        <mesh position={[0.32, 1.02, 0.25]} castShadow>
+        <mesh position={[0.32, isSeated ? 0.78 : 1.02, 0.25]} castShadow>
           <cylinderGeometry args={[0.055, 0.042, 0.15, 12]} />
           <meshStandardMaterial
             color={drink === 'smoothie' ? '#FB7185' : drink === 'macaron' ? '#34D399' : '#F8FAFC'}
@@ -181,7 +344,7 @@ export const PastelAvatar = forwardRef<Group, PastelAvatarProps>(function Pastel
 
       {/* Compact Single-Pill Label (stays behind HUD & modals via zIndexRange) */}
       {!hideLabels && (
-        <Html position={[0, 2.08, 0]} center zIndexRange={[5, 0]}>
+        <Html position={[0, isSeated ? 1.65 : 2.08, 0]} center zIndexRange={[5, 0]}>
           <div className="pointer-events-none flex flex-col items-center gap-1 whitespace-nowrap">
             {emojiReaction && (
               <span className="animate-bounce text-xl drop-shadow-md">{emojiReaction}</span>
