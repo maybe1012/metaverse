@@ -1,0 +1,6 @@
+timestamp	issue	phase	action	outcome	summary
+2026-12-08T14:37:00+09:00	Issue #0	design	create_master_design_and_issues	done	영상1(자율개발 루프)과 영상2(Three.js+Colyseus+Redis)를 결합한 MellowTown 마스터 설계서 및 Issue #0~#7 백로그 작성
+2026-12-08T14:38:00+09:00	Issue #0	workflow	create_agents_rules_and_skills	done	AGENTS.md, verify-gate, issue-autopilot, dev-journal 스킬 및 AI_DEV_GUIDE.md 구축
+2026-12-08T14:38:40+09:00	Issue #0	infra	setup_docker_and_monorepo	done	Desktop Docker용 PostgreSQL 16 + Redis 7 docker-compose.yml 및 npm workspaces, GitHub Actions verify CI 구성
+2026-12-08T14:44:30+09:00	Issue #1	prototype	build_pastel_r3f_and_colyseus_base	done	파스텔 코지 5개 공간(스터디카페/영화관/오락실/카페/노래방) R3F 3D 광장, 아바타 커스터마이저, Colyseus TownRoom 기본 구현
+2026-12-08T14:46:10+09:00	Issue #0	verify	attempt_npm_install_in_sandbox	blocked	현재 워크스페이스(d:\Dev\AICC) 터미널 샌드박스 네트워크/경로 제한으로 npm install 중단 -> D:\dev\metaverse 직접 열기 후 실행 필요

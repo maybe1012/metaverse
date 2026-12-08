@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mellowtown-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mellow
+      POSTGRES_PASSWORD: mellow_secret
+      POSTGRES_DB: mellowtown
+    ports:
+      - "5432:5432"
+    volumes:
+      - mellow_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mellow -d mellowtown"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: mellowtown-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - mellow_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mellow_pg_data:
+  mellow_redis_data:

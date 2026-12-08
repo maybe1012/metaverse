@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model UserProfile {
+  id          String   @id @default(cuid())
+  nickname    String   @unique
+  avatarColor String   @default("#FF9EBB")
+  accessory   String   @default("ribbon")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  studySessions    StudySession[]
+  moviePreferences MoviePreference[]
+  arcadeScores     ArcadeScore[]
+  karaokeLogs      KaraokeSongLog[]
+}
+
+model StudySession {
+  id              String   @id @default(cuid())
+  userId          String
+  subject         String
+  memo            String   @default("")
+  durationSeconds Int
+  focusScore      Int      @default(5)
+  startedAt       DateTime @default(now())
+  endedAt         DateTime @default(now())
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+}
+
+model MoviePreference {
+  id         String   @id @default(cuid())
+  userId     String
+  tmdbId     Int
+  title      String
+  posterPath String   @default("")
+  genresJson String   @default("[]")
+  status     String   @default("WISH") // WISH | WATCHED
+  rating     Float?
+  note       String   @default("")
+  updatedAt  DateTime @updatedAt
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tmdbId])
+}
+
+model ArcadeScore {
+  id              String   @id @default(cuid())
+  userId          String
+  score           Int
+  maxCombo        Int      @default(0)
+  enemiesDefeated Int      @default(0)
+  playedAt        DateTime @default(now())
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([score(sort: Desc)])
+}
+
+model KaraokeSongLog {
+  id         String   @id @default(cuid())
+  userId     String
+  title      String
+  artist     String
+  youtubeUrl String   @default("")
+  keyOffset  Int      @default(0)
+  memo       String   @default("")
+  singCount  Int      @default(1)
+  lastSungAt DateTime @default(now())
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, title, artist])
+}

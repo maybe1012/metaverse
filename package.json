@@ -1,0 +1,23 @@
+{
+  "name": "mellowtown-metaverse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MellowTown - Pastel Cozy 3D Metaverse built with React Three Fiber, Colyseus, PostgreSQL, and Redis",
+  "workspaces": [
+    "apps/web",
+    "apps/server"
+  ],
+  "scripts": {
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "dev": "concurrently -n SERVER,WEB -c magenta,cyan \"npm run dev --workspace=apps/server\" \"npm run dev --workspace=apps/web\"",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "npm run lint --workspaces",
+    "test": "npm run test --workspaces",
+    "build": "npm run build --workspaces",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
