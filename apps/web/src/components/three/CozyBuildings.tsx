@@ -1,12 +1,37 @@
-import { useRef } from 'react';
+import { Suspense, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Float, Html, RoundedBox } from '@react-three/drei';
+import { Html, useGLTF } from '@react-three/drei';
 import type { Group, Mesh } from 'three';
 import { ZONES, type SpaceId, type ZoneConfig } from '../../world/zones';
+import { usePbrTextureSet } from './usePbrMaterialProps';
 
 interface CozyBuildingsProps {
   activeZoneId: SpaceId | null;
   onSelectZone: (zone: ZoneConfig) => void;
+}
+
+function ClonedGltf({
+  url,
+  position,
+  rotation = [0, 0, 0],
+  scale = 1
+}: {
+  url: string;
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: number;
+}) {
+  const { scene } = useGLTF(url);
+  const cloned = useMemo(() => {
+    const c = scene.clone();
+    c.traverse((obj) => {
+      if ('castShadow' in obj) obj.castShadow = true;
+      if ('receiveShadow' in obj) obj.receiveShadow = true;
+    });
+    return c;
+  }, [scene]);
+
+  return <primitive object={cloned} position={position} rotation={rotation} scale={scale} />;
 }
 
 function PortalPad({
@@ -21,7 +46,7 @@ function PortalPad({
   const ringRef = useRef<Mesh>(null);
   useFrame(({ clock }) => {
     if (ringRef.current) {
-      const pulse = 1 + Math.sin(clock.getElapsedTime() * 3.2) * (isHighlighted ? 0.08 : 0.03);
+      const pulse = 1 + Math.sin(clock.getElapsedTime() * 3) * (isHighlighted ? 0.08 : 0.02);
       ringRef.current.scale.set(pulse, pulse, 1);
     }
   });
@@ -35,21 +60,21 @@ function PortalPad({
       }}
     >
       <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.05, 1.42, 36]} />
+        <ringGeometry args={[1.05, 1.32, 36]} />
         <meshStandardMaterial
-          color={isHighlighted ? '#FFE082' : zone.accentColor}
-          emissive={isHighlighted ? '#FFD54F' : zone.accentColor}
-          emissiveIntensity={isHighlighted ? 1.8 : 0.9}
+          color={isHighlighted ? '#FBBF24' : zone.accentColor}
+          emissive={isHighlighted ? '#F59E0B' : zone.accentColor}
+          emissiveIntensity={isHighlighted ? 2.0 : 1.0}
         />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
         <circleGeometry args={[1.04, 32]} />
         <meshStandardMaterial
-          color={zone.pastelBg}
+          color="#0F172A"
           emissive={zone.accentColor}
-          emissiveIntensity={isHighlighted ? 0.45 : 0.15}
+          emissiveIntensity={isHighlighted ? 0.55 : 0.2}
           transparent
-          opacity={0.72}
+          opacity={0.55}
         />
       </mesh>
     </group>
@@ -72,10 +97,10 @@ function BuildingSign({
       <button
         type="button"
         onClick={onSelect}
-        className={`cursor-pointer whitespace-nowrap rounded-2xl border px-3 py-1 text-[11px] font-extrabold shadow-lg backdrop-blur-md transition-transform hover:scale-105 ${
+        className={`cursor-pointer whitespace-nowrap rounded-xl border px-3 py-1 text-[11px] font-bold tracking-tight shadow-xl backdrop-blur-md transition-transform hover:scale-105 ${
           isHighlighted
-            ? 'border-[#FFE082] bg-[#FF9EBB] text-white'
-            : 'border-white/80 bg-[#1F1736]/85 text-[#FFFDF9]'
+            ? 'border-amber-300 bg-slate-900/95 text-amber-300'
+            : 'border-white/30 bg-slate-950/85 text-slate-100'
         }`}
       >
         {zone.emoji} {zone.name}
@@ -84,94 +109,31 @@ function BuildingSign({
   );
 }
 
-function StudyConservatory({
-  zone,
-  isHighlighted,
-  onSelect
+/**
+ * Shared architectural shell: granite plinth, steel corner mullions, and reflective curtain-wall glass.
+ */
+function ModernGlassShell({
+  width = 5.2,
+  height = 3.5,
+  depth = 4.4,
+  frameColor = '#1E293B',
+  accentColor,
+  onSelect,
+  children
 }: {
-  zone: ZoneConfig;
-  isHighlighted: boolean;
+  width?: number;
+  height?: number;
+  depth?: number;
+  frameColor?: string;
+  accentColor: string;
   onSelect: () => void;
+  children?: React.ReactNode;
 }) {
-  return (
-    <group
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-    >
-      {/* Stone Base Deck */}
-      <RoundedBox args={[5.2, 0.35, 4.6]} radius={0.14} position={[0, 0.18, 0]} receiveShadow>
-        <meshStandardMaterial color="#E6F4EC" roughness={0.6} />
-      </RoundedBox>
-      {/* Timber & Mint Main Structure */}
-      <RoundedBox args={[4.6, 2.9, 4.0]} radius={0.28} position={[0, 1.7, 0]} castShadow receiveShadow>
-        <meshStandardMaterial color="#FFFDF7" roughness={0.55} />
-      </RoundedBox>
-      {/* Glass Greenhouse Windows */}
-      <RoundedBox args={[3.7, 1.85, 4.08]} radius={0.16} position={[0, 1.75, 0]}>
-        <meshPhysicalMaterial
-          color="#C9F7E4"
-          roughness={0.12}
-          transmission={0.42}
-          transparent
-          opacity={0.78}
-        />
-      </RoundedBox>
-      {/* Warm Interior Study Lamp Glow */}
-      <mesh position={[-0.9, 1.5, 0.4]}>
-        <sphereGeometry args={[0.35, 14, 14]} />
-        <meshStandardMaterial color="#FFF5C0" emissive="#FFE082" emissiveIntensity={1.4} />
-      </mesh>
-      <mesh position={[0.9, 1.5, 0.4]}>
-        <sphereGeometry args={[0.35, 14, 14]} />
-        <meshStandardMaterial color="#FFF5C0" emissive="#FFE082" emissiveIntensity={1.4} />
-      </mesh>
-      {/* Mint Gable Roof */}
-      <RoundedBox args={[5.3, 0.7, 4.6]} radius={0.26} position={[0, 3.35, 0]} castShadow>
-        <meshStandardMaterial color="#7AD9B6" roughness={0.45} />
-      </RoundedBox>
-      <RoundedBox args={[4.1, 0.75, 3.6]} radius={0.28} position={[0, 3.85, 0]} castShadow>
-        <meshStandardMaterial color="#9BE3C8" roughness={0.45} />
-      </RoundedBox>
-      {/* Door Frame */}
-      <RoundedBox args={[1.25, 1.9, 0.25]} radius={0.16} position={[0, 1.15, 2.02]} castShadow>
-        <meshStandardMaterial color="#5FB896" roughness={0.45} />
-      </RoundedBox>
-      {/* Giant Glowing Book Stack Sign on Roof */}
-      <Float speed={1.5} floatIntensity={0.25}>
-        <group position={[0, 4.55, 0.2]}>
-          <RoundedBox args={[1.7, 0.34, 1.2]} radius={0.1} position={[0, 0, 0]} castShadow>
-            <meshStandardMaterial color="#FF9EBB" roughness={0.4} />
-          </RoundedBox>
-          <RoundedBox args={[1.35, 0.3, 1.0]} radius={0.1} position={[0.1, 0.32, 0]} castShadow>
-            <meshStandardMaterial color="#FFE59E" emissive="#FFD54F" emissiveIntensity={0.45} />
-          </RoundedBox>
-        </group>
-      </Float>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.8} />
-    </group>
-  );
-}
+  const concreteTex = usePbrTextureSet('concrete', 3, 2);
+  const woodTex = usePbrTextureSet('wood', 3, 3);
 
-function RetroCinema({
-  zone,
-  isHighlighted,
-  onSelect
-}: {
-  zone: ZoneConfig;
-  isHighlighted: boolean;
-  onSelect: () => void;
-}) {
-  const bulbsRef = useRef<Group>(null);
-  useFrame(({ clock }) => {
-    if (!bulbsRef.current) return;
-    const t = clock.getElapsedTime();
-    bulbsRef.current.children.forEach((child, idx) => {
-      const s = 0.85 + Math.sin(t * 4 + idx) * 0.25;
-      child.scale.set(s, s, s);
-    });
-  });
+  const halfW = width / 2;
+  const halfD = depth / 2;
 
   return (
     <group
@@ -180,241 +142,295 @@ function RetroCinema({
         onSelect();
       }}
     >
-      <RoundedBox args={[5.4, 0.35, 4.6]} radius={0.14} position={[0, 0.18, 0]}>
-        <meshStandardMaterial color="#FFE4EE" roughness={0.6} />
-      </RoundedBox>
-      {/* Main Theater Body */}
-      <RoundedBox args={[4.8, 3.2, 4.2]} radius={0.3} position={[0, 1.8, 0]} castShadow>
-        <meshStandardMaterial color="#FFF4F7" roughness={0.55} />
-      </RoundedBox>
-      {/* Velvet Roof Dome */}
-      <RoundedBox args={[5.2, 0.85, 4.6]} radius={0.32} position={[0, 3.55, 0]} castShadow>
-        <meshStandardMaterial color="#FF8FAB" roughness={0.4} />
-      </RoundedBox>
-      {/* Glowing Marquee Billboard */}
-      <RoundedBox args={[3.4, 1.0, 0.3]} radius={0.18} position={[0, 4.35, 1.4]} castShadow>
-        <meshStandardMaterial color="#FFE59E" emissive="#FFD54F" emissiveIntensity={0.95} />
-      </RoundedBox>
-      <group ref={bulbsRef}>
-        {[-1.3, -0.65, 0, 0.65, 1.3].map((bx, i) => (
-          <mesh key={i} position={[bx, 4.82, 1.56]}>
-            <sphereGeometry args={[0.11, 10, 10]} />
-            <meshStandardMaterial color="#FFFDF9" emissive="#FFE082" emissiveIntensity={1.8} />
-          </mesh>
-        ))}
-      </group>
-      {/* Film Reel Decor */}
-      <mesh position={[0, 4.45, -0.7]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.85, 0.85, 0.35, 24]} />
-        <meshStandardMaterial color="#C9B6F2" roughness={0.35} />
-      </mesh>
-      {/* Red-Pink Velvet Entrance + Ticket Arch */}
-      <RoundedBox args={[1.8, 2.0, 0.4]} radius={0.22} position={[0, 1.2, 2.05]}>
-        <meshStandardMaterial color="#E65C85" roughness={0.45} />
-      </RoundedBox>
-      <RoundedBox args={[2.3, 0.32, 0.9]} radius={0.14} position={[0, 2.3, 2.3]}>
-        <meshStandardMaterial color="#FFB7CE" roughness={0.4} />
-      </RoundedBox>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.9} />
-    </group>
-  );
-}
-
-function NeonPastelArcade({
-  zone,
-  isHighlighted,
-  onSelect
-}: {
-  zone: ZoneConfig;
-  isHighlighted: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <group
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-    >
-      <RoundedBox args={[5.2, 0.35, 4.6]} radius={0.14} position={[0, 0.18, 0]}>
-        <meshStandardMaterial color="#FFE9DC" roughness={0.6} />
-      </RoundedBox>
-      <RoundedBox args={[4.7, 3.1, 4.1]} radius={0.32} position={[0, 1.75, 0]} castShadow>
-        <meshStandardMaterial color="#342652" roughness={0.45} />
-      </RoundedBox>
-      {/* Neon Trim Frame */}
-      <RoundedBox args={[4.86, 0.22, 4.26]} radius={0.1} position={[0, 3.25, 0]}>
-        <meshStandardMaterial color="#FF9EBB" emissive="#FF85A9" emissiveIntensity={1.6} />
-      </RoundedBox>
-      <RoundedBox args={[5.2, 0.75, 4.5]} radius={0.3} position={[0, 3.65, 0]} castShadow>
-        <meshStandardMaterial color="#FFB396" roughness={0.4} />
-      </RoundedBox>
-      {/* Glowing Glass Storefront showing Arcade Screens */}
-      <RoundedBox args={[3.4, 1.9, 0.2]} radius={0.16} position={[0, 1.5, 2.04]}>
-        <meshStandardMaterial color="#80F0D8" emissive="#52E5C4" emissiveIntensity={0.85} />
-      </RoundedBox>
-      <RoundedBox args={[1.1, 1.7, 0.26]} radius={0.16} position={[0, 1.15, 2.12]}>
-        <meshStandardMaterial color="#FFE082" emissive="#FFD54F" emissiveIntensity={0.6} />
-      </RoundedBox>
-      {/* Floating Pixel Star & Heart Toppers */}
-      <Float speed={2.2} floatIntensity={0.35}>
-        <mesh position={[-1.2, 4.65, 0.4]}>
-          <octahedronGeometry args={[0.52, 0]} />
-          <meshStandardMaterial color="#FFE082" emissive="#FFD54F" emissiveIntensity={1.7} />
-        </mesh>
-      </Float>
-      <Float speed={2.2} floatIntensity={0.35}>
-        <mesh position={[1.2, 4.65, 0.4]}>
-          <octahedronGeometry args={[0.52, 0]} />
-          <meshStandardMaterial color="#FF9EBB" emissive="#FF85A9" emissiveIntensity={1.7} />
-        </mesh>
-      </Float>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.9} />
-    </group>
-  );
-}
-
-function MacaronCafe({
-  zone,
-  isHighlighted,
-  onSelect
-}: {
-  zone: ZoneConfig;
-  isHighlighted: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <group
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-    >
-      {/* Terrace Deck */}
-      <RoundedBox args={[5.8, 0.35, 5.2]} radius={0.18} position={[0, 0.18, 0.2]}>
-        <meshStandardMaterial color="#FFF3E8" roughness={0.65} />
-      </RoundedBox>
-      {/* Cream Patisserie Body */}
-      <RoundedBox args={[4.8, 3.0, 4.0]} radius={0.32} position={[0, 1.7, -0.1]} castShadow>
-        <meshStandardMaterial color="#FFFDF9" roughness={0.5} />
-      </RoundedBox>
-      {/* Strawberry Roof */}
-      <RoundedBox args={[5.3, 0.75, 4.5]} radius={0.32} position={[0, 3.45, -0.1]} castShadow>
-        <meshStandardMaterial color="#FF9EBB" roughness={0.45} />
-      </RoundedBox>
-      {/* Striped Cafe Awning */}
-      <RoundedBox args={[4.2, 0.35, 1.1]} radius={0.14} position={[0, 2.35, 2.15]} rotation={[0.25, 0, 0]}>
-        <meshStandardMaterial color="#FFB7CE" roughness={0.45} />
-      </RoundedBox>
-      {/* Warm Windows & Door */}
-      <RoundedBox args={[1.15, 1.75, 0.2]} radius={0.18} position={[0, 1.1, 1.92]}>
-        <meshStandardMaterial color="#E87A9F" roughness={0.45} />
-      </RoundedBox>
-      <RoundedBox args={[1.05, 1.0, 0.16]} radius={0.16} position={[-1.45, 1.65, 1.92]}>
-        <meshStandardMaterial color="#FFF5C0" emissive="#FFE082" emissiveIntensity={1.1} />
-      </RoundedBox>
-      <RoundedBox args={[1.05, 1.0, 0.16]} radius={0.16} position={[1.45, 1.65, 1.92]}>
-        <meshStandardMaterial color="#FFF5C0" emissive="#FFE082" emissiveIntensity={1.1} />
-      </RoundedBox>
-      {/* Outdoor Terrace Parasol Table */}
-      <group position={[-1.8, 0.35, 2.35]}>
-        <mesh position={[0, 0.45, 0]}>
-          <cylinderGeometry args={[0.55, 0.55, 0.1, 16]} />
-          <meshStandardMaterial color="#FFFDF9" />
-        </mesh>
-        <mesh position={[0, 0.9, 0]}>
-          <cylinderGeometry args={[0.05, 0.05, 1.8, 8]} />
-          <meshStandardMaterial color="#D9B8A6" />
-        </mesh>
-        <mesh position={[0, 1.75, 0]}>
-          <coneGeometry args={[0.95, 0.45, 12]} />
-          <meshStandardMaterial color="#9BE3C8" />
-        </mesh>
-      </group>
-      {/* Giant Macaron Sculpture on Roof */}
-      <Float speed={1.4} floatIntensity={0.2}>
-        <group position={[0, 4.3, -0.1]}>
-          <mesh position={[0, -0.22, 0]}>
-            <cylinderGeometry args={[0.88, 0.88, 0.3, 24]} />
-            <meshStandardMaterial color="#FF9EBB" />
-          </mesh>
-          <mesh position={[0, 0, 0]}>
-            <cylinderGeometry args={[0.84, 0.84, 0.16, 24]} />
-            <meshStandardMaterial color="#FFFDF9" emissive="#FFEAF2" emissiveIntensity={0.3} />
-          </mesh>
-          <mesh position={[0, 0.22, 0]}>
-            <cylinderGeometry args={[0.88, 0.88, 0.3, 24]} />
-            <meshStandardMaterial color="#FF9EBB" />
-          </mesh>
-        </group>
-      </Float>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.9} />
-    </group>
-  );
-}
-
-function StarlightKaraoke({
-  zone,
-  isHighlighted,
-  onSelect
-}: {
-  zone: ZoneConfig;
-  isHighlighted: boolean;
-  onSelect: () => void;
-}) {
-  const ballRef = useRef<Mesh>(null);
-  useFrame(({ clock }) => {
-    if (ballRef.current) {
-      ballRef.current.rotation.y = clock.getElapsedTime() * 1.4;
-    }
-  });
-
-  return (
-    <group
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-    >
-      <RoundedBox args={[5.2, 0.35, 4.6]} radius={0.14} position={[0, 0.18, 0]}>
-        <meshStandardMaterial color="#EFE8FF" roughness={0.6} />
-      </RoundedBox>
-      <RoundedBox args={[4.7, 3.0, 4.1]} radius={0.34} position={[0, 1.7, 0]} castShadow>
-        <meshStandardMaterial color="#2D214A" roughness={0.45} />
-      </RoundedBox>
-      {/* Lavender Stage Roof */}
-      <RoundedBox args={[5.2, 0.78, 4.5]} radius={0.32} position={[0, 3.45, 0]} castShadow>
-        <meshStandardMaterial color="#C9B6F2" roughness={0.4} />
-      </RoundedBox>
-      {/* Neon Ring Halo */}
-      <mesh position={[0, 3.9, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[1.6, 0.08, 12, 36]} />
-        <meshStandardMaterial color="#E5D4FF" emissive="#B388FF" emissiveIntensity={1.9} />
-      </mesh>
-      {/* Rotating Disco Mirrorball */}
-      <mesh ref={ballRef} position={[0, 4.65, 0]}>
-        <icosahedronGeometry args={[0.72, 1]} />
+      {/* Granite / Concrete Plinth */}
+      <mesh position={[0, 0.14, 0]} receiveShadow>
+        <boxGeometry args={[width + 0.8, 0.28, depth + 0.8]} />
         <meshStandardMaterial
-          color="#EDE2FF"
-          emissive="#C9B6F2"
-          emissiveIntensity={1.45}
-          metalness={0.65}
-          roughness={0.18}
-          flatShading
+          map={concreteTex.map}
+          normalMap={concreteTex.normalMap}
+          roughnessMap={concreteTex.roughnessMap}
+          color="#94A3B8"
+          roughness={0.7}
         />
       </mesh>
-      {/* Glowing Stage Entrance */}
-      <RoundedBox args={[1.4, 1.9, 0.25]} radius={0.2} position={[0, 1.15, 2.06]}>
-        <meshStandardMaterial color="#A98DF0" emissive="#8E6CEF" emissiveIntensity={0.85} />
-      </RoundedBox>
-      <RoundedBox args={[0.9, 1.0, 0.18]} radius={0.18} position={[-1.45, 1.7, 2.05]}>
-        <meshStandardMaterial color="#FFB7CE" emissive="#FF85A9" emissiveIntensity={1.1} />
-      </RoundedBox>
-      <RoundedBox args={[0.9, 1.0, 0.18]} radius={0.18} position={[1.45, 1.7, 2.05]}>
-        <meshStandardMaterial color="#9BE3C8" emissive="#66C7A3" emissiveIntensity={1.1} />
-      </RoundedBox>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={6.0} />
+
+      {/* Warm Walnut Interior Floor */}
+      <mesh position={[0, 0.29, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[width - 0.12, depth - 0.12]} />
+        <meshStandardMaterial
+          map={woodTex.map}
+          normalMap={woodTex.normalMap}
+          roughnessMap={woodTex.roughnessMap}
+          color="#C29B7B"
+          roughness={0.62}
+        />
+      </mesh>
+
+      {/* Concrete Back Wall */}
+      <mesh position={[0, height / 2 + 0.28, -halfD + 0.12]} castShadow receiveShadow>
+        <boxGeometry args={[width, height, 0.24]} />
+        <meshStandardMaterial
+          map={concreteTex.map}
+          normalMap={concreteTex.normalMap}
+          roughnessMap={concreteTex.roughnessMap}
+          color="#475569"
+          roughness={0.75}
+        />
+      </mesh>
+
+      {/* 4 Dark Steel Structural Pillars */}
+      {[
+        [-halfW + 0.1, -halfD + 0.1],
+        [halfW - 0.1, -halfD + 0.1],
+        [-halfW + 0.1, halfD - 0.1],
+        [halfW - 0.1, halfD - 0.1]
+      ].map(([px, pz], idx) => (
+        <mesh key={idx} position={[px, height / 2 + 0.28, pz]} castShadow>
+          <boxGeometry args={[0.22, height, 0.22]} />
+          <meshStandardMaterial color={frameColor} metalness={0.82} roughness={0.28} />
+        </mesh>
+      ))}
+
+      {/* Curtain-Wall Reflective Glass Facade (Front + Sides) */}
+      <mesh position={[0, height / 2 + 0.28, halfD - 0.04]}>
+        <boxGeometry args={[width - 0.3, height - 0.2, 0.05]} />
+        <meshPhysicalMaterial
+          color="#BAE6FD"
+          roughness={0.08}
+          metalness={0.15}
+          transparent
+          opacity={0.28}
+          reflectivity={0.9}
+          clearcoat={1}
+        />
+      </mesh>
+      <mesh position={[-halfW + 0.04, height / 2 + 0.28, 0]}>
+        <boxGeometry args={[0.05, height - 0.2, depth - 0.3]} />
+        <meshPhysicalMaterial
+          color="#BAE6FD"
+          roughness={0.08}
+          metalness={0.15}
+          transparent
+          opacity={0.28}
+          reflectivity={0.9}
+        />
+      </mesh>
+      <mesh position={[halfW - 0.04, height / 2 + 0.28, 0]}>
+        <boxGeometry args={[0.05, height - 0.2, depth - 0.3]} />
+        <meshPhysicalMaterial
+          color="#BAE6FD"
+          roughness={0.08}
+          metalness={0.15}
+          transparent
+          opacity={0.28}
+          reflectivity={0.9}
+        />
+      </mesh>
+
+      {/* Architectural Roof Slab + Glowing LED Trim */}
+      <mesh position={[0, height + 0.44, 0]} castShadow>
+        <boxGeometry args={[width + 0.6, 0.32, depth + 0.6]} />
+        <meshStandardMaterial color={frameColor} metalness={0.75} roughness={0.3} />
+      </mesh>
+      <mesh position={[0, height + 0.32, halfD + 0.28]}>
+        <boxGeometry args={[width + 0.4, 0.08, 0.08]} />
+        <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={1.9} />
+      </mesh>
+
+      {/* Warm Interior Ceiling Linear Light */}
+      <mesh position={[0, height + 0.2, 0]}>
+        <boxGeometry args={[width * 0.65, 0.06, 0.4]} />
+        <meshStandardMaterial color="#FFF7E2" emissive="#FFE4A8" emissiveIntensity={1.6} />
+      </mesh>
+
+      {/* Sliding Glass Entrance Frame */}
+      <mesh position={[0, 1.35, halfD + 0.02]}>
+        <boxGeometry args={[1.4, 2.2, 0.08]} />
+        <meshStandardMaterial color={frameColor} metalness={0.85} roughness={0.22} />
+      </mesh>
+      <mesh position={[0, 1.32, halfD + 0.04]}>
+        <boxGeometry args={[1.22, 2.04, 0.06]} />
+        <meshPhysicalMaterial color="#E0F2FE" roughness={0.06} transparent opacity={0.45} />
+      </mesh>
+
+      {children}
     </group>
+  );
+}
+
+function ModernStudyLoft({
+  zone,
+  isHighlighted,
+  onSelect
+}: {
+  zone: ZoneConfig;
+  isHighlighted: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <ModernGlassShell accentColor="#34D399" onSelect={onSelect}>
+      {/* Long Co-Working Timber Desk inside */}
+      <mesh position={[0, 0.96, -0.3]} castShadow>
+        <boxGeometry args={[3.4, 0.08, 1.0]} />
+        <meshStandardMaterial color="#926C4D" roughness={0.45} />
+      </mesh>
+      <ClonedGltf url="/assets/models/laptop/classic_laptop_1k.gltf" position={[-0.9, 1.0, -0.3]} scale={0.72} />
+      <ClonedGltf url="/assets/models/laptop/classic_laptop_1k.gltf" position={[0.9, 1.0, -0.3]} scale={0.72} />
+      <ClonedGltf url="/assets/models/lantern/Lantern_01_1k.gltf" position={[0, 1.0, -0.35]} scale={1.1} />
+      {/* Rooftop Lounge Glass Terrace */}
+      <mesh position={[0, 4.18, -0.3]} castShadow>
+        <boxGeometry args={[3.6, 0.65, 2.8]} />
+        <meshStandardMaterial color="#1E293B" metalness={0.7} roughness={0.35} />
+      </mesh>
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.3} />
+    </ModernGlassShell>
+  );
+}
+
+function MetroCinema({
+  zone,
+  isHighlighted,
+  onSelect
+}: {
+  zone: ZoneConfig;
+  isHighlighted: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <ModernGlassShell width={5.6} height={3.8} accentColor="#FB7185" onSelect={onSelect}>
+      {/* Cinema Lounge Sofa inside Lobby */}
+      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0, 0.28, -0.6]} scale={0.95} />
+      {/* Glowing Indoor Movie Screen */}
+      <mesh position={[0, 2.2, -1.95]}>
+        <planeGeometry args={[4.2, 2.1]} />
+        <meshStandardMaterial color="#FFE4E6" emissive="#FB7185" emissiveIntensity={1.1} />
+      </mesh>
+      {/* Sleek LED Marquee Canopy */}
+      <mesh position={[0, 3.0, 2.65]}>
+        <boxGeometry args={[3.6, 0.55, 1.0]} />
+        <meshStandardMaterial color="#0F172A" metalness={0.8} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 3.0, 3.17]}>
+        <boxGeometry args={[3.3, 0.36, 0.06]} />
+        <meshStandardMaterial color="#FDE68A" emissive="#F59E0B" emissiveIntensity={1.9} />
+      </mesh>
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.3} />
+    </ModernGlassShell>
+  );
+}
+
+function ModernArcadeBar({
+  zone,
+  isHighlighted,
+  onSelect
+}: {
+  zone: ZoneConfig;
+  isHighlighted: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <ModernGlassShell frameColor="#0F172A" accentColor="#38BDF8" onSelect={onSelect}>
+      {/* Glowing Arcade Cabinets inside */}
+      {[-1.3, 0, 1.3].map((ax, idx) => (
+        <group key={idx} position={[ax, 1.25, -1.3]}>
+          <mesh castShadow>
+            <boxGeometry args={[0.85, 1.9, 0.7]} />
+            <meshStandardMaterial color="#1E293B" metalness={0.7} roughness={0.3} />
+          </mesh>
+          <mesh position={[0, 0.3, 0.36]}>
+            <planeGeometry args={[0.62, 0.52]} />
+            <meshStandardMaterial
+              color="#E0F2FE"
+              emissive={idx === 1 ? '#F472B6' : '#38BDF8'}
+              emissiveIntensity={1.0}
+            />
+          </mesh>
+        </group>
+      ))}
+      {/* Rooftop Neon Sign Bar */}
+      <mesh position={[0, 4.4, 0.5]}>
+        <boxGeometry args={[3.0, 0.65, 0.2]} />
+        <meshStandardMaterial color="#0F172A" metalness={0.85} roughness={0.2} />
+      </mesh>
+      <mesh position={[0, 4.4, 0.62]}>
+        <boxGeometry args={[2.6, 0.14, 0.05]} />
+        <meshStandardMaterial color="#38BDF8" emissive="#0EA5E9" emissiveIntensity={2.2} />
+      </mesh>
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.4} />
+    </ModernGlassShell>
+  );
+}
+
+function ModernRoasteryCafe({
+  zone,
+  isHighlighted,
+  onSelect
+}: {
+  zone: ZoneConfig;
+  isHighlighted: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <ModernGlassShell width={5.6} accentColor="#F472B6" onSelect={onSelect}>
+      {/* Real Photogrammetry Coffee Cart on outdoor terrace */}
+      <ClonedGltf
+        url="/assets/models/coffee_cart/CoffeeCart_01_1k.gltf"
+        position={[-1.95, 0.28, 2.7]}
+        rotation={[0, 0.3, 0]}
+        scale={0.78}
+      />
+      {/* Cozy Lounge Sofa inside */}
+      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0.7, 0.28, -0.7]} scale={0.95} />
+      <ClonedGltf url="/assets/models/lantern/Lantern_01_1k.gltf" position={[-0.8, 0.3, -0.4]} scale={1.1} />
+      {/* Architectural Timber Louver Roof Accent */}
+      <mesh position={[0, 4.18, 0]} castShadow>
+        <boxGeometry args={[4.4, 0.45, 3.4]} />
+        <meshStandardMaterial color="#7C5840" roughness={0.55} />
+      </mesh>
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.3} />
+    </ModernGlassShell>
+  );
+}
+
+function SkyloungeKaraoke({
+  zone,
+  isHighlighted,
+  onSelect
+}: {
+  zone: ZoneConfig;
+  isHighlighted: boolean;
+  onSelect: () => void;
+}) {
+  const orbRef = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (orbRef.current) orbRef.current.rotation.y = clock.getElapsedTime() * 1.1;
+  });
+
+  return (
+    <ModernGlassShell frameColor="#1E1B4B" accentColor="#A78BFA" onSelect={onSelect}>
+      {/* Velvet Lounge Sofa inside */}
+      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0, 0.28, -0.75]} scale={0.95} />
+      {/* Stage Display Wall */}
+      <mesh position={[0, 2.0, -1.95]}>
+        <planeGeometry args={[3.8, 1.8]} />
+        <meshStandardMaterial color="#DDD6FE" emissive="#8B5CF6" emissiveIntensity={1.25} />
+      </mesh>
+      {/* Sleek Rooftop Acoustic Sculpture */}
+      <group ref={orbRef} position={[0, 4.75, 0]}>
+        <mesh>
+          <icosahedronGeometry args={[0.62, 1]} />
+          <meshStandardMaterial
+            color="#E2E8F0"
+            emissive="#A78BFA"
+            emissiveIntensity={1.6}
+            metalness={0.85}
+            roughness={0.15}
+            flatShading
+          />
+        </mesh>
+      </group>
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} y={5.6} />
+    </ModernGlassShell>
   );
 }
 
@@ -431,23 +447,25 @@ export function CozyBuildings({ activeZoneId, onSelectZone }: CozyBuildingsProps
         return (
           <group key={zone.id}>
             <PortalPad zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
-            <group position={zone.position} rotation={[0, facingAngle, 0]}>
-              {zone.id === 'study' && (
-                <StudyConservatory zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
-              )}
-              {zone.id === 'cinema' && (
-                <RetroCinema zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
-              )}
-              {zone.id === 'arcade' && (
-                <NeonPastelArcade zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
-              )}
-              {zone.id === 'cafe' && (
-                <MacaronCafe zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
-              )}
-              {zone.id === 'karaoke' && (
-                <StarlightKaraoke zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
-              )}
-            </group>
+            <Suspense fallback={null}>
+              <group position={zone.position} rotation={[0, facingAngle, 0]}>
+                {zone.id === 'study' && (
+                  <ModernStudyLoft zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                )}
+                {zone.id === 'cinema' && (
+                  <MetroCinema zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                )}
+                {zone.id === 'arcade' && (
+                  <ModernArcadeBar zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                )}
+                {zone.id === 'cafe' && (
+                  <ModernRoasteryCafe zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                )}
+                {zone.id === 'karaoke' && (
+                  <SkyloungeKaraoke zone={zone} isHighlighted={isHighlighted} onSelect={onSelect} />
+                )}
+              </group>
+            </Suspense>
           </group>
         );
       })}

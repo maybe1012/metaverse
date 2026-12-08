@@ -101,3 +101,25 @@
 ### 3. 검증 결과
 - 브라우저 실화면 QA (`390×844` 모바일 & `1280×720` 데스크톱): 콘솔/페이지 에러 0건, Z-fighting 제거 및 모바일 전체뷰 프레이밍 검증
 - `npm run verify`: 웹 11개 + 서버 20개 = **31개 테스트**, `typecheck`, `lint`, `build` 모두 통과
+
+
+---
+
+## [2026-12-08 15:44] 리얼 모던 시티 (Real Modern City) PBR · HDRI · GLTF/GLB 전면 업그레이드
+
+### 1. 목표
+- "직접 그린 블록 느낌에서 벗어나 **리얼 모던 시티** 3D 실사 느낌으로 바꿔달라"는 사용자 요청 반영
+
+### 2. 핵심 구현 & 에셋 파이프라인
+- **HDRI & 영화적 톤매핑 (`MetaverseCanvas.tsx`)**: Polyhaven 야경 HDRI(`/assets/hdri/city_night_1k.hdr`) 환경광 + `ACESFilmicToneMapping` + `Bloom`/`Vignette` 튜닝
+- **실사 PBR 지면 & 반사 분수 (`FloatingSpaceIsland.tsx`, `usePbrMaterialProps.ts`)**:
+  - Polyhaven CC0 1K PBR 맵(`diff` + `nor` + `arm`)을 아스팔트 차도·보도블록 중앙 광장·콘크리트 데크에 적용
+  - `MeshReflectorMaterial` 거울 반사 분수대, 반중력 코어, 유리 난간, 주변 부양 고층 마천루 타워 배치
+- **리얼 모던 5개 건물 & 실사 GLTF 소품 (`CozyBuildings.tsx`)**:
+  - 반사 커튼월 유리(`meshPhysicalMaterial`)·알루미늄 기둥·월넛 우드 바닥 조합 + 내부 실사 소품(`classic_laptop_1k.gltf`, `Sofa_01_1k.gltf`, `CoffeeCart_01_1k.gltf`, `Lantern_01_1k.gltf`, `modular_street_seating_1k.gltf`) 배치
+- **리얼 휴머노이드 아바타 (`PastelAvatar.tsx`)**:
+  - Three.js 골격 리깅 휴머노이드(`Xbot.glb`) + `SkeletonUtils.clone` 인스턴스 분리 + `idle`/`walk` 실제 골격 애니메이션 크로스페이드 + 의상 컬러 커스터마이징
+
+### 3. 검증 결과
+- 브라우저 실화면 QA (`1280×720` 데스크톱 & `390×844` 모바일): 콘솔/페이지 에러 0건, `/assets/*` 50개 리소스 모두 HTTP 200 로드, 바닥 HDRI 반사 눈부심 완화
+- `npm run verify`: 웹 11개 + 서버 20개 = **총 31개 테스트**, `typecheck`, `lint`, `build` 100% 통과

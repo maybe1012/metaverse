@@ -1,55 +1,31 @@
-import { useMemo, useRef } from 'react';
-import { Float, RoundedBox, Sparkles, Stars } from '@react-three/drei';
+import { Suspense, useMemo, useRef } from 'react';
+import {
+  Float,
+  MeshReflectorMaterial,
+  Sparkles,
+  Stars,
+  useGLTF
+} from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { BackSide, CanvasTexture, Color, RepeatWrapping, type Group, type ShaderMaterial } from 'three';
+import { BackSide, type Group, type ShaderMaterial } from 'three';
 import { ZONES } from '../../world/zones';
+import { usePbrTextureSet } from './usePbrMaterialProps';
 
 interface FloatingSpaceIslandProps {
   onGroundClick: (x: number, z: number) => void;
 }
 
-function createPastelTurfTexture(): CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#B8EDD0';
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Soft organic pastel grass speckles & tiny blossoms (hash avoids grid lines)
-  for (let i = 0; i < 380; i += 1) {
-    const h1 = Math.abs(Math.sin(i * 12.9898 + 1.23) * 43758.5453) % 1;
-    const h2 = Math.abs(Math.sin(i * 78.233 + 4.56) * 43758.5453) % 1;
-    const x = h1 * 256;
-    const y = h2 * 256;
-    ctx.fillStyle = i % 5 === 0 ? '#A5E5C3' : i % 5 === 1 ? '#D0F5E1' : '#C3F0D8';
-    ctx.beginPath();
-    ctx.arc(x, y, i % 7 === 0 ? 2.6 : 1.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const tex = new CanvasTexture(canvas);
-  tex.wrapS = RepeatWrapping;
-  tex.wrapT = RepeatWrapping;
-  tex.repeat.set(8, 8);
-  return tex;
-}
-
-const NEBULA_VERT = /* glsl */ `
-  varying vec3 vWorldDir;
+const CITY_COSMOS_VERT = /* glsl */ `
+  varying vec3 vDir;
   void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldDir = normalize(position);
-    gl_Position = projectionMatrix * viewMatrix * wp;
+    vDir = normalize(position);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
-const NEBULA_FRAG = /* glsl */ `
+const CITY_COSMOS_FRAG = /* glsl */ `
   uniform float uTime;
-  varying vec3 vWorldDir;
+  varying vec3 vDir;
 
   float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -71,207 +47,280 @@ const NEBULA_FRAG = /* glsl */ `
   }
 
   void main() {
-    vec3 d = normalize(vWorldDir);
+    vec3 d = normalize(vDir);
     float up = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 deepSpace = vec3(0.075, 0.055, 0.19);
-    vec3 twilight = vec3(0.19, 0.11, 0.34);
-    vec3 horizonRose = vec3(0.36, 0.18, 0.41);
+    vec3 abyss = vec3(0.03, 0.045, 0.10);
+    vec3 twilight = vec3(0.07, 0.10, 0.22);
+    vec3 horizonGlow = vec3(0.16, 0.22, 0.36);
 
-    float n1 = noise(d * 3.2 + vec3(uTime * 0.015, 0.0, uTime * 0.01));
-    float n2 = noise(d * 6.5 - vec3(0.0, uTime * 0.02, 0.0));
-    float nebula = smoothstep(0.42, 0.85, n1 * 0.65 + n2 * 0.35);
-
-    vec3 col = mix(deepSpace, twilight, smoothstep(0.1, 0.65, up));
-    col = mix(col, horizonRose, smoothstep(0.45, 0.05, abs(d.y)) * 0.45);
-    col += nebula * vec3(0.26, 0.14, 0.35);
-    col += smoothstep(0.62, 0.95, n2) * vec3(0.11, 0.24, 0.28);
-
+    float n = noise(d * 3.5 + vec3(uTime * 0.01, 0.0, uTime * 0.008));
+    vec3 col = mix(abyss, twilight, smoothstep(0.15, 0.72, up));
+    col = mix(col, horizonGlow, smoothstep(0.4, 0.0, abs(d.y)) * 0.58);
+    col += smoothstep(0.5, 0.9, n) * vec3(0.05, 0.11, 0.18);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-function CosmicSkyDome() {
-  const shaderRef = useRef<ShaderMaterial>(null);
+function CityCosmosDome() {
+  const matRef = useRef<ShaderMaterial>(null);
   const uniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
-
   useFrame(({ clock }) => {
-    if (shaderRef.current) {
-      shaderRef.current.uniforms.uTime!.value = clock.getElapsedTime();
-    }
+    if (matRef.current) matRef.current.uniforms.uTime!.value = clock.getElapsedTime();
   });
-
   return (
     <mesh>
-      <sphereGeometry args={[125, 32, 32]} />
+      <sphereGeometry args={[140, 32, 32]} />
       <shaderMaterial
-        ref={shaderRef}
+        ref={matRef}
         side={BackSide}
         depthWrite={false}
         uniforms={uniforms}
-        vertexShader={NEBULA_VERT}
-        fragmentShader={NEBULA_FRAG}
+        vertexShader={CITY_COSMOS_VERT}
+        fragmentShader={CITY_COSMOS_FRAG}
       />
     </mesh>
   );
 }
 
-function OrbitingCosmosProps() {
-  const orbitRef = useRef<Group>(null);
-  const planetRef = useRef<Group>(null);
+function StreetBench({
+  position,
+  rotationY = 0
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  const { scene } = useGLTF('/assets/models/bench/modular_street_seating_1k.gltf');
+  const cloned = useMemo(() => {
+    const c = scene.clone();
+    c.traverse((obj) => {
+      if ('castShadow' in obj) obj.castShadow = true;
+      if ('receiveShadow' in obj) obj.receiveShadow = true;
+    });
+    return c;
+  }, [scene]);
 
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    if (orbitRef.current) {
-      orbitRef.current.rotation.y = t * 0.04;
-    }
-    if (planetRef.current) {
-      planetRef.current.rotation.y = t * 0.18;
-    }
-  });
+  return (
+    <primitive
+      object={cloned}
+      position={[position[0], position[1] + 0.28, position[2]]}
+      rotation={[0, rotationY, 0]}
+      scale={0.95}
+    />
+  );
+}
+
+function ModernStreetLamp({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Dark Brushed Steel Pole */}
+      <mesh position={[0, 1.9, 0]} castShadow>
+        <cylinderGeometry args={[0.055, 0.085, 3.8, 12]} />
+        <meshStandardMaterial color="#2A3242" metalness={0.85} roughness={0.28} />
+      </mesh>
+      {/* Sleek Arm */}
+      <mesh position={[0, 3.78, 0.42]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.04, 0.045, 0.9, 10]} />
+        <meshStandardMaterial color="#2A3242" metalness={0.85} roughness={0.28} />
+      </mesh>
+      {/* LED Light Head */}
+      <mesh position={[0, 3.72, 0.78]}>
+        <boxGeometry args={[0.26, 0.07, 0.42]} />
+        <meshStandardMaterial color="#FFF7E2" emissive="#FFE4A8" emissiveIntensity={2.2} />
+      </mesh>
+    </group>
+  );
+}
+
+function DistantSkyscraperCluster() {
+  const towers = useMemo(
+    () => [
+      { pos: [-34, -2, -28] as [number, number, number], w: 5.5, h: 24, d: 5.5, glow: '#60A5FA' },
+      { pos: [-28, -4, -36] as [number, number, number], w: 4.5, h: 17, d: 4.5, glow: '#38BDF8' },
+      { pos: [33, -1, -30] as [number, number, number], w: 6, h: 28, d: 6, glow: '#A78BFA' },
+      { pos: [39, -5, -22] as [number, number, number], w: 4.2, h: 19, d: 4.2, glow: '#34D399' },
+      { pos: [-36, -3, 24] as [number, number, number], w: 5, h: 21, d: 5, glow: '#F472B6' },
+      { pos: [35, -3, 25] as [number, number, number], w: 5.5, h: 23, d: 5.5, glow: '#60A5FA' }
+    ],
+    []
+  );
 
   return (
     <group>
-      {/* Distant Pastel Ringed Planet */}
-      <Float speed={1.2} floatIntensity={1.2} rotationIntensity={0.2}>
-        <group ref={planetRef} position={[-34, 18, -42]}>
-          <mesh>
-            <sphereGeometry args={[4.4, 28, 28]} />
-            <meshStandardMaterial color="#FF9EBB" roughness={0.45} emissive="#7C3AED" emissiveIntensity={0.18} />
-          </mesh>
-          <mesh rotation={[Math.PI * 0.38, 0.2, 0.3]}>
-            <torusGeometry args={[6.9, 0.42, 12, 48]} />
-            <meshStandardMaterial color="#FFE59E" emissive="#FFE082" emissiveIntensity={0.55} roughness={0.3} />
-          </mesh>
-        </group>
-      </Float>
-
-      {/* Warm Glowing Moon */}
-      <Float speed={0.9} floatIntensity={0.9}>
-        <mesh position={[38, 22, -36]}>
-          <sphereGeometry args={[3.1, 24, 24]} />
-          <meshStandardMaterial color="#FFF3C4" emissive="#FFE59E" emissiveIntensity={1.15} />
-        </mesh>
-      </Float>
-
-      {/* Floating Satellite Crystal Islets around main island */}
-      <group ref={orbitRef}>
-        {[
-          { pos: [-27, -1.5, -14] as [number, number, number], color: '#9BE3C8', scale: 1.1 },
-          { pos: [28, 1.8, -12] as [number, number, number], color: '#FF9EBB', scale: 0.9 },
-          { pos: [-26, 2.5, 16] as [number, number, number], color: '#C9B6F2', scale: 1.0 },
-          { pos: [26, -2.2, 17] as [number, number, number], color: '#A6DCFA', scale: 1.25 }
-        ].map((islet, idx) => (
-          <Float key={idx} speed={1.5 + idx * 0.2} floatIntensity={1.1}>
-            <group position={islet.pos} scale={islet.scale}>
-              <mesh position={[0, 0.35, 0]}>
-                <cylinderGeometry args={[1.9, 1.5, 0.55, 7]} />
-                <meshStandardMaterial color="#C8F5DC" roughness={0.7} />
-              </mesh>
-              <mesh position={[0, -1.1, 0]}>
-                <coneGeometry args={[1.65, 2.6, 7]} />
-                <meshStandardMaterial color="#675485" roughness={0.85} />
-              </mesh>
-              <mesh position={[0, 1.4, 0]}>
-                <octahedronGeometry args={[0.55, 0]} />
-                <meshStandardMaterial
-                  color={islet.color}
-                  emissive={islet.color}
-                  emissiveIntensity={1.25}
-                />
-              </mesh>
-            </group>
-          </Float>
-        ))}
-      </group>
+      {towers.map((t, idx) => (
+        <Float key={idx} speed={0.8 + idx * 0.1} floatIntensity={0.9}>
+          <group position={t.pos}>
+            {/* Floating Platform Base */}
+            <mesh position={[0, -t.h / 2 - 0.8, 0]}>
+              <cylinderGeometry args={[t.w * 0.95, t.w * 0.35, 2.2, 6]} />
+              <meshStandardMaterial color="#1F2937" metalness={0.6} roughness={0.45} />
+            </mesh>
+            {/* Glass Curtain-Wall Tower */}
+            <mesh>
+              <boxGeometry args={[t.w, t.h, t.d]} />
+              <meshPhysicalMaterial
+                color="#1E293B"
+                metalness={0.75}
+                roughness={0.18}
+                clearcoat={0.6}
+              />
+            </mesh>
+            {/* Lit Office Window Floor Bands */}
+            {Array.from({ length: 6 }, (_, fi) => {
+              const fy = -t.h * 0.36 + fi * (t.h * 0.14);
+              return (
+                <mesh key={fi} position={[0, fy, 0]}>
+                  <boxGeometry args={[t.w + 0.04, 0.32, t.d + 0.04]} />
+                  <meshStandardMaterial
+                    color="#E2E8F0"
+                    emissive={fi % 2 === 0 ? '#FDE68A' : '#93C5FD'}
+                    emissiveIntensity={0.55}
+                  />
+                </mesh>
+              );
+            })}
+            {/* Architectural Vertical Light Strip */}
+            <mesh position={[0, 0, t.d / 2 + 0.04]}>
+              <boxGeometry args={[0.16, t.h * 0.9, 0.06]} />
+              <meshStandardMaterial color={t.glow} emissive={t.glow} emissiveIntensity={1.35} />
+            </mesh>
+            {/* Rooftop Beacon */}
+            <mesh position={[0, t.h / 2 + 0.3, 0]}>
+              <sphereGeometry args={[0.25, 10, 10]} />
+              <meshStandardMaterial color="#FFE4A8" emissive="#FBBF24" emissiveIntensity={2.0} />
+            </mesh>
+          </group>
+        </Float>
+      ))}
     </group>
   );
 }
 
-function SakuraTree({ position }: { position: [number, number, number] }) {
-  const crownRef = useRef<Group>(null);
-  useFrame(({ clock }) => {
-    if (crownRef.current) {
-      crownRef.current.rotation.z = Math.sin(clock.getElapsedTime() * 1.1 + position[0]) * 0.03;
-    }
-  });
-
+function UrbanTree({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
-      <mesh position={[0, 1.0, 0]} castShadow>
-        <cylinderGeometry args={[0.2, 0.32, 2.0, 12]} />
-        <meshStandardMaterial color="#9C725A" roughness={0.85} />
+      {/* Architectural Granite Planter */}
+      <mesh position={[0, 0.22, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[1.05, 1.12, 0.44, 16]} />
+        <meshStandardMaterial color="#64748B" roughness={0.65} metalness={0.15} />
       </mesh>
-      <group ref={crownRef}>
-        <mesh position={[0, 2.55, 0]} castShadow>
-          <sphereGeometry args={[1.3, 18, 18]} />
-          <meshStandardMaterial color="#FFC4D8" roughness={0.65} />
-        </mesh>
-        <mesh position={[-0.78, 2.25, 0.45]} castShadow>
-          <sphereGeometry args={[0.85, 16, 16]} />
-          <meshStandardMaterial color="#FFDCE8" roughness={0.65} />
-        </mesh>
-        <mesh position={[0.78, 2.3, -0.35]} castShadow>
-          <sphereGeometry args={[0.88, 16, 16]} />
-          <meshStandardMaterial color="#FFAEC9" roughness={0.65} />
-        </mesh>
-      </group>
+      <mesh position={[0, 0.42, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.92, 16]} />
+        <meshStandardMaterial color="#3F2E21" roughness={0.95} />
+      </mesh>
+      {/* Realistic Branching Trunk */}
+      <mesh position={[0, 1.35, 0]} castShadow>
+        <cylinderGeometry args={[0.14, 0.22, 2.0, 10]} />
+        <meshStandardMaterial color="#5C4433" roughness={0.88} />
+      </mesh>
+      {/* Layered Natural Foliage */}
+      <mesh position={[0, 2.75, 0]} castShadow>
+        <dodecahedronGeometry args={[1.05, 1]} />
+        <meshStandardMaterial color="#3B6E52" roughness={0.82} />
+      </mesh>
+      <mesh position={[-0.65, 2.4, 0.4]} castShadow>
+        <dodecahedronGeometry args={[0.72, 1]} />
+        <meshStandardMaterial color="#4A8261" roughness={0.82} />
+      </mesh>
+      <mesh position={[0.68, 2.5, -0.35]} castShadow>
+        <dodecahedronGeometry args={[0.76, 1]} />
+        <meshStandardMaterial color="#2F5C43" roughness={0.82} />
+      </mesh>
     </group>
   );
 }
 
-function SpaceLanternPost({ position }: { position: [number, number, number] }) {
+function RealisticGroundLayers({
+  onGroundClick
+}: {
+  onGroundClick: (x: number, z: number) => void;
+}) {
+  const pavementTex = usePbrTextureSet('pavement', 6, 6);
+  const asphaltTex = usePbrTextureSet('asphalt', 10, 10);
+  const concreteTex = usePbrTextureSet('concrete', 8, 8);
+
+  const handleGround = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    onGroundClick(e.point.x, e.point.z);
+  };
+
   return (
-    <group position={position}>
-      <mesh position={[0, 1.1, 0]} castShadow>
-        <cylinderGeometry args={[0.07, 0.1, 2.2, 10]} />
-        <meshStandardMaterial color="#E6DCF7" roughness={0.45} />
+    <group>
+      {/* Outer Architectural Concrete Sky-Platform */}
+      <mesh position={[0, -0.5, 0]} receiveShadow onClick={handleGround}>
+        <cylinderGeometry args={[21.5, 20.8, 1.0, 64]} />
+        <meshStandardMaterial
+          map={concreteTex.map}
+          normalMap={concreteTex.normalMap}
+          roughnessMap={concreteTex.roughnessMap}
+          color="#CBD5E1"
+          roughness={0.78}
+          metalness={0.12}
+        />
       </mesh>
-      <mesh position={[0, 2.35, 0]}>
-        <sphereGeometry args={[0.24, 14, 14]} />
-        <meshStandardMaterial color="#FFF6CE" emissive="#FFE082" emissiveIntensity={1.6} />
+
+      {/* City Ring Boulevard (Real Asphalt PBR) */}
+      <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={handleGround}>
+        <ringGeometry args={[7.8, 16.5, 64]} />
+        <meshStandardMaterial
+          map={asphaltTex.map}
+          normalMap={asphaltTex.normalMap}
+          roughnessMap={asphaltTex.roughnessMap}
+          color="#94A3B8"
+          roughness={0.85}
+        />
+      </mesh>
+
+      {/* Subtle Road Lane Markings */}
+      <mesh position={[0, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[11.8, 11.95, 64]} />
+        <meshStandardMaterial color="#E2E8F0" transparent opacity={0.5} />
+      </mesh>
+
+      {/* Central Urban Stone Plaza (Real Brick/Stone Pavement PBR) */}
+      <mesh position={[0, 0.022, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={handleGround}>
+        <circleGeometry args={[7.85, 64]} />
+        <meshStandardMaterial
+          map={pavementTex.map}
+          normalMap={pavementTex.normalMap}
+          roughnessMap={pavementTex.roughnessMap}
+          color="#CBD5E1"
+          roughness={0.94}
+          metalness={0.02}
+        />
+      </mesh>
+
+      {/* Brushed Steel Plaza Curb Ring */}
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[7.7, 7.92, 64]} />
+        <meshStandardMaterial color="#94A3B8" metalness={0.75} roughness={0.28} />
       </mesh>
     </group>
   );
 }
 
 export function FloatingSpaceIsland({ onGroundClick }: FloatingSpaceIslandProps) {
-  const turfTexture = useMemo(() => createPastelTurfTexture(), []);
-  const fountainCrystalRef = useRef<Group>(null);
-  const waterfallRef = useRef<Group>(null);
+  const spireRef = useRef<Group>(null);
 
   const treePositions = useMemo<[number, number, number][]>(
     () => [
-      [-6.8, 0, 10.5],
-      [6.8, 0, 10.5],
-      [-16.2, 0, -2.5],
-      [16.2, 0, -2.5],
-      [-6.2, 0, -16.5],
-      [6.2, 0, -16.5]
+      [-6.8, 0, 11.2],
+      [6.8, 0, 11.2],
+      [-17.2, 0, -2.5],
+      [17.2, 0, -2.5],
+      [-6.5, 0, -17.2],
+      [6.5, 0, -17.2]
     ],
     []
   );
 
-  const perimeterPosts = useMemo(() => {
-    const count = 16;
-    return Array.from({ length: count }, (_, i) => {
-      const angle = (Math.PI * 2 * i) / count;
-      return [Math.cos(angle) * 20.6, 0, Math.sin(angle) * 20.6] as [number, number, number];
-    });
-  }, []);
+  const lampAngles = useMemo(
+    () => Array.from({ length: 10 }, (_, i) => (Math.PI * 2 * i) / 10),
+    []
+  );
 
   useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    if (fountainCrystalRef.current) {
-      fountainCrystalRef.current.rotation.y = t * 0.9;
-      fountainCrystalRef.current.position.y = 2.05 + Math.sin(t * 2.2) * 0.14;
-    }
-    if (waterfallRef.current) {
-      waterfallRef.current.children.forEach((drop, idx) => {
-        const phase = (t * 1.4 + idx * 0.35) % 1;
-        drop.position.y = -0.3 - phase * 6.5;
-        const s = 1 - phase * 0.5;
-        drop.scale.set(s, s, s);
-      });
+    if (spireRef.current) {
+      spireRef.current.rotation.y = clock.getElapsedTime() * 0.45;
     }
   });
 
@@ -280,173 +329,137 @@ export function FloatingSpaceIsland({ onGroundClick }: FloatingSpaceIslandProps)
     onGroundClick(e.point.x, e.point.z);
   };
 
-  const rockUnderside = useMemo(
-    () => [
-      { pos: [0, -5.2, 0] as [number, number, number], r: 14.0, h: 8.8, color: '#5D4A7A' },
-      { pos: [-9, -3.9, -5] as [number, number, number], r: 7.0, h: 6.2, color: '#6E588F' },
-      { pos: [9.5, -4.1, -4] as [number, number, number], r: 7.2, h: 6.4, color: '#534170' },
-      { pos: [-7, -4.2, 7.5] as [number, number, number], r: 6.4, h: 6.0, color: '#6A548A' },
-      { pos: [7.5, -4.0, 7.5] as [number, number, number], r: 6.5, h: 6.2, color: '#4B3A66' }
-    ],
-    []
-  );
-
   return (
     <group>
-      {/* Cosmic Nebula Sky & Stars */}
-      <CosmicSkyDome />
-      <Stars radius={95} depth={45} count={2800} factor={4.2} saturation={0.7} fade speed={0.7} />
-      <Sparkles count={90} scale={[46, 16, 46]} position={[0, 5, 0]} size={2.6} speed={0.35} color="#FFE59E" />
-      <OrbitingCosmosProps />
+      {/* Cosmic Twilight City Sky & Stars */}
+      <CityCosmosDome />
+      <Stars radius={105} depth={45} count={2600} factor={3.6} saturation={0.35} fade speed={0.5} />
+      <Sparkles count={60} scale={[48, 16, 48]} position={[0, 6, 0]} size={1.8} speed={0.25} color="#BAE6FD" />
 
-      {/* Main Floating Island Top Deck */}
-      <mesh position={[0, -0.45, 0]} receiveShadow onClick={handleGround}>
-        <cylinderGeometry args={[21.4, 20.6, 0.9, 64]} />
-        <meshStandardMaterial
-          map={turfTexture}
-          color={new Color('#D6F8E3')}
-          roughness={0.86}
+      {/* Distant Moon & Skyscraper Skyline Islands */}
+      <mesh position={[44, 24, -44]}>
+        <sphereGeometry args={[3.2, 24, 24]} />
+        <meshStandardMaterial color="#F1F5F9" emissive="#CBD5E1" emissiveIntensity={0.9} />
+      </mesh>
+      <DistantSkyscraperCluster />
+
+      {/* PBR Ground Layers */}
+      <Suspense
+        fallback={
+          <mesh position={[0, -0.5, 0]} receiveShadow onClick={handleGround}>
+            <cylinderGeometry args={[21.5, 20.8, 1.0, 64]} />
+            <meshStandardMaterial color="#475569" roughness={0.8} />
+          </mesh>
+        }
+      >
+        <RealisticGroundLayers onGroundClick={onGroundClick} />
+      </Suspense>
+
+      {/* Structural Steel & Concrete Floating Island Underside + Anti-Gravity Core */}
+      <group position={[0, -1.0, 0]}>
+        <mesh position={[0, -1.4, 0]}>
+          <cylinderGeometry args={[20.5, 11.5, 2.8, 32]} />
+          <meshStandardMaterial color="#1E293B" metalness={0.75} roughness={0.4} />
+        </mesh>
+        <mesh position={[0, -3.4, 0]}>
+          <cylinderGeometry args={[11.2, 4.2, 1.6, 24]} />
+          <meshStandardMaterial color="#0F172A" metalness={0.82} roughness={0.35} />
+        </mesh>
+        {/* Glowing Anti-Gravity Thruster Ring */}
+        <mesh position={[0, -4.15, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[5.8, 0.22, 12, 48]} />
+          <meshStandardMaterial color="#38BDF8" emissive="#0EA5E9" emissiveIntensity={2.1} />
+        </mesh>
+      </group>
+
+      {/* Glass & Steel Perimeter Observation Railing */}
+      <mesh position={[0, 0.55, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[20.7, 0.045, 8, 72]} />
+        <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.35, 0]}>
+        <cylinderGeometry args={[20.7, 20.7, 0.7, 64, 1, true]} />
+        <meshPhysicalMaterial
+          color="#BAE6FD"
+          roughness={0.08}
+          metalness={0.1}
+          transparent
+          opacity={0.22}
+          side={2}
         />
       </mesh>
 
-      {/* Island Rim Stone Trim & Cosmic Halo */}
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[20.3, 21.45, 64]} />
-        <meshStandardMaterial color="#E5D8FA" roughness={0.65} />
-      </mesh>
-      <mesh position={[0, -0.35, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[22.1, 0.14, 10, 72]} />
-        <meshStandardMaterial color="#C9B6F2" emissive="#9D82DE" emissiveIntensity={1.1} />
-      </mesh>
-
-      {/* Sculpted Faceted Space Island Underside */}
-      {rockUnderside.map((rock, idx) => (
-        <mesh key={idx} position={rock.pos} rotation={[Math.PI, idx * 0.6, 0]}>
-          <coneGeometry args={[rock.r, rock.h, 8]} />
-          <meshStandardMaterial color={rock.color} roughness={0.88} flatShading />
-        </mesh>
+      {/* Modern Streetlamps along perimeter */}
+      {lampAngles.map((angle, idx) => (
+        <ModernStreetLamp
+          key={idx}
+          position={[Math.cos(angle) * 19.8, 0, Math.sin(angle) * 19.8]}
+          rotationY={-angle - Math.PI / 2}
+        />
       ))}
 
-      {/* Glowing Mana Crystals embedded under the island */}
-      {[
-        { pos: [-11, -3.2, 8] as [number, number, number], color: '#9BE3C8' },
-        { pos: [12, -3.6, 6] as [number, number, number], color: '#FF9EBB' },
-        { pos: [0, -6.2, 10] as [number, number, number], color: '#C9B6F2' },
-        { pos: [-8, -4.0, -11] as [number, number, number], color: '#A6DCFA' }
-      ].map((crystal, idx) => (
-        <mesh key={idx} position={crystal.pos} rotation={[0.4, idx, 0.3]}>
-          <octahedronGeometry args={[1.4, 0]} />
-          <meshStandardMaterial
-            color={crystal.color}
-            emissive={crystal.color}
-            emissiveIntensity={1.3}
-            roughness={0.25}
-          />
-        </mesh>
-      ))}
-
-      {/* Starlight Waterfall off South Edge */}
-      <group position={[0, 0, 20.8]}>
-        <mesh position={[0, -0.1, -0.6]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[2.1, 20]} />
-          <meshStandardMaterial color="#9BE3F5" emissive="#6DD5FA" emissiveIntensity={0.6} />
-        </mesh>
-        <group ref={waterfallRef}>
-          {Array.from({ length: 8 }, (_, idx) => (
-            <mesh key={idx} position={[(idx % 3 - 1) * 0.45, -1, 0.3]}>
-              <sphereGeometry args={[0.32, 10, 10]} />
-              <meshStandardMaterial
-                color="#B8F1FF"
-                emissive="#7CE8FF"
-                emissiveIntensity={1.1}
-                transparent
-                opacity={0.75}
-              />
-            </mesh>
-          ))}
-        </group>
-      </group>
-
-      {/* Cream Stone Central Plaza Circle */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} receiveShadow onClick={handleGround}>
-        <circleGeometry args={[7.4, 48]} />
-        <meshStandardMaterial color="#FFF7EC" roughness={0.8} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}>
-        <ringGeometry args={[7.15, 7.45, 48]} />
-        <meshStandardMaterial color="#FFE082" emissive="#FFD54F" emissiveIntensity={0.55} />
-      </mesh>
-
-      {/* Central Starlight Fountain */}
+      {/* Central Architectural Reflecting Water Fountain */}
       <group position={[0, 0, 0]}>
-        <mesh position={[0, 0.3, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[2.15, 2.4, 0.6, 28]} />
-          <meshStandardMaterial color="#FFFDF9" roughness={0.45} />
+        <mesh position={[0, 0.24, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[2.35, 2.5, 0.48, 36]} />
+          <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.35} />
         </mesh>
-        <mesh position={[0, 0.56, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[1.85, 28]} />
-          <meshStandardMaterial
-            color="#9CE8FF"
-            emissive="#5CD6FF"
-            emissiveIntensity={0.45}
-            roughness={0.12}
+        {/* Real Mirror-Reflective Water Pool */}
+        <mesh position={[0, 0.49, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[2.05, 36]} />
+          <MeshReflectorMaterial
+            blur={[220, 80]}
+            resolution={256}
+            mixBlur={0.7}
+            mixStrength={18}
+            roughness={0.15}
+            depthScale={1.0}
+            color="#1E3A5F"
+            metalness={0.6}
+            mirror={0.75}
           />
         </mesh>
-        <mesh position={[0, 1.05, 0]} castShadow>
-          <cylinderGeometry args={[0.32, 0.48, 1.2, 16]} />
-          <meshStandardMaterial color="#FFEAF2" roughness={0.4} />
-        </mesh>
-        <group ref={fountainCrystalRef} position={[0, 2.05, 0]}>
+        {/* Sleek Steel Sculpture Spire */}
+        <group ref={spireRef} position={[0, 1.35, 0]}>
           <mesh castShadow>
-            <octahedronGeometry args={[0.48, 0]} />
-            <meshStandardMaterial
-              color="#FFB7CE"
-              emissive="#FF85A9"
-              emissiveIntensity={1.3}
-              roughness={0.2}
-            />
+            <cylinderGeometry args={[0.14, 0.34, 1.7, 16]} />
+            <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.15} />
+          </mesh>
+          <mesh position={[0, 1.05, 0]}>
+            <octahedronGeometry args={[0.36, 0]} />
+            <meshStandardMaterial color="#BAE6FD" emissive="#38BDF8" emissiveIntensity={1.6} />
           </mesh>
         </group>
       </group>
 
-      {/* Cozy Benches */}
-      {[-3.9, 3.9].map((bx) => (
-        <RoundedBox key={bx} args={[1.85, 0.42, 0.68]} radius={0.16} position={[bx, 0.25, 3.0]} castShadow>
-          <meshStandardMaterial color="#F7C6D7" roughness={0.55} />
-        </RoundedBox>
-      ))}
+      {/* Real Photogrammetry City Street Benches */}
+      <Suspense fallback={null}>
+        <StreetBench position={[-4.2, 0, 3.2]} rotationY={Math.PI * 0.12} />
+        <StreetBench position={[4.2, 0, 3.2]} rotationY={-Math.PI * 0.12} />
+      </Suspense>
 
-      {/* Glowing Stepping-Stone Paths to 5 Spaces */}
+      {/* Crosswalk Stone Walkways to 5 Modern Buildings */}
       {ZONES.map((zone) => {
         const [tx, tz] = zone.interactionPoint;
-        return Array.from({ length: 5 }, (_, i) => {
-          const ratio = (i + 1.5) / 6.5;
-          return (
-            <mesh
-              key={`${zone.id}-${i}`}
-              position={[tx * ratio, 0.025, tz * ratio]}
-              rotation={[-Math.PI / 2, 0, 0]}
-              onClick={handleGround}
-            >
-              <circleGeometry args={[0.56, 18]} />
-              <meshStandardMaterial color="#FFF7EC" roughness={0.8} />
-            </mesh>
-          );
-        });
+        const angle = Math.atan2(tx, tz);
+        const dist = Math.hypot(tx, tz);
+        return (
+          <mesh
+            key={zone.id}
+            position={[tx * 0.52, 0.024, tz * 0.52]}
+            rotation={[-Math.PI / 2, 0, -angle]}
+            receiveShadow
+            onClick={handleGround}
+          >
+            <planeGeometry args={[1.65, Math.max(2, dist - 7.5)]} />
+            <meshStandardMaterial color="#CBD5E1" roughness={0.65} />
+          </mesh>
+        );
       })}
 
-      {/* Perimeter Space Lanterns & Connecting Rail */}
-      <mesh position={[0, 0.55, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[20.6, 0.055, 8, 64]} />
-        <meshStandardMaterial color="#EADFFB" roughness={0.5} />
-      </mesh>
-      {perimeterPosts.map((pos, idx) => (
-        <SpaceLanternPost key={idx} position={pos} />
-      ))}
-
-      {/* Sakura Trees */}
+      {/* Architectural Planter Trees */}
       {treePositions.map((pos, idx) => (
-        <SakuraTree key={idx} position={pos} />
+        <UrbanTree key={idx} position={pos} />
       ))}
     </group>
   );

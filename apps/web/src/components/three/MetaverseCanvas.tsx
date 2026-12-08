@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { Environment, OrbitControls } from '@react-three/drei';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import type { ComponentRef } from 'react';
-import { Vector3, type Group, type Mesh } from 'three';
+import { ACESFilmicToneMapping, Vector3, type Group, type Mesh } from 'three';
 import { FloatingSpaceIsland } from './FloatingSpaceIsland';
 import { CozyBuildings } from './CozyBuildings';
 import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
@@ -244,24 +244,28 @@ function WorldScene({
 
   return (
     <>
-      <hemisphereLight args={['#E9D8FD', '#3A2B5E', 1.15]} />
+      <Suspense fallback={null}>
+        <Environment files="/assets/hdri/city_night_1k.hdr" environmentIntensity={0.42} />
+      </Suspense>
+
+      <hemisphereLight args={['#BAE6FD', '#1E293B', 0.55]} />
       <directionalLight
-        position={[14, 24, 12]}
-        intensity={1.35}
-        color="#FFF5E8"
+        position={[16, 26, 14]}
+        intensity={1.65}
+        color="#FFF3DB"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-bias={-0.0006}
-        shadow-normalBias={0.04}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.03}
         shadow-camera-left={-25}
         shadow-camera-right={25}
         shadow-camera-top={25}
         shadow-camera-bottom={-25}
         shadow-camera-near={1}
-        shadow-camera-far={70}
+        shadow-camera-far={75}
       />
-      <pointLight position={[0, 4, 0]} intensity={1.1} distance={26} color="#FFB7CE" />
+      <pointLight position={[0, 4.5, 0]} intensity={1.4} distance={28} color="#38BDF8" />
 
       <OrbitControls
         ref={controlsRef}
@@ -320,8 +324,8 @@ function WorldScene({
       ))}
 
       <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur luminanceThreshold={0.9} intensity={0.75} />
-        <Vignette eskil={false} offset={0.2} darkness={0.42} />
+        <Bloom mipmapBlur luminanceThreshold={1.25} intensity={0.45} />
+        <Vignette eskil={false} offset={0.22} darkness={0.38} />
       </EffectComposer>
     </>
   );
@@ -351,7 +355,8 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
     <Canvas
       shadows
       dpr={[1, 2]}
-      camera={{ position: [0, 9.5, 17.7], fov: 48 }}
+      gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
+      camera={{ position: [0, 8.5, 16.5], fov: 46 }}
       className="h-full w-full touch-none"
     >
       <WorldScene {...props} keysPressed={keysPressed} />
