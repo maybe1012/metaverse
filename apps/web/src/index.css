@@ -1,13 +1,26 @@
 @import "tailwindcss";
 
 @layer base {
-  body {
+  html,
+  body,
+  #root {
+    height: 100%;
     margin: 0;
     font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
     overflow: hidden;
-    background-color: #FFF7F0;
-    color: #4A3B32;
+    background-color: #130d2e;
+    color: #4a3b32;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
   }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @keyframes floatSlow {

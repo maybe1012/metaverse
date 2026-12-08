@@ -118,15 +118,24 @@ export function clampWorldPosition(x: number, z: number, limit = WORLD_LIMIT): [
 }
 
 const FOUNTAIN_RADIUS = 2.65;
-const BUILDING_HALF_W = 2.65;
-const BUILDING_HALF_D = 2.35;
+const BUILDING_HALF_W = 2.75;
+const BUILDING_HALF_D = 2.45;
+export const ISLAND_WALK_RADIUS = 19.6;
 
 /**
- * Clamps coordinates inside world bounds and resolves collisions against
- * the central fountain and the 5 building footprints.
+ * Clamps coordinates inside the circular floating island bounds and resolves collisions
+ * against the central fountain and the 5 building footprints.
  */
 export function resolveWorldMovement(x: number, z: number): [number, number] {
   let [nx, nz] = clampWorldPosition(x, z);
+
+  // Keep inside circular floating island edge
+  const edgeDist = Math.hypot(nx, nz);
+  if (edgeDist > ISLAND_WALK_RADIUS) {
+    const scale = ISLAND_WALK_RADIUS / edgeDist;
+    nx *= scale;
+    nz *= scale;
+  }
 
   // Push out from central fountain circle
   const fDist = Math.hypot(nx, nz);

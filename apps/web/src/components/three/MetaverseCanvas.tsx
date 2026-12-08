@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Vector3 } from 'three';
-import { BlossomPlaza } from './BlossomPlaza';
+import { OrbitControls } from '@react-three/drei';
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
+import type { ComponentRef } from 'react';
+import { Vector3, type Group, type Mesh } from 'three';
+import { FloatingSpaceIsland } from './FloatingSpaceIsland';
 import { CozyBuildings } from './CozyBuildings';
 import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
 import { findNearestZone, resolveWorldMovement, type ZoneConfig } from '../../world/zones';
+import { cameraRelativeMovement, lerpAngle } from '../../world/movementMath';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
+
+export type CameraMode = 'follow' | 'overview';
 
 interface MetaverseCanvasProps {
   profile: AvatarProfile;
@@ -15,6 +21,8 @@ interface MetaverseCanvasProps {
   emojis: Record<string, string>;
   drink: string;
   voiceActive: boolean;
+  joystickRef: React.MutableRefObject<{ x: number; y: number }>;
+  cameraMode: CameraMode;
   onMoveSync: (x: number, z: number, rotationY: number) => void;
   targetOverride: [number, number] | null;
   onClearTargetOverride: () => void;
@@ -28,6 +36,52 @@ interface WorldSceneProps extends MetaverseCanvasProps {
   keysPressed: React.MutableRefObject<Set<string>>;
 }
 
+function RemoteAvatarItem({
+  remote,
+  speechBubble,
+  emojiReaction
+}: {
+  remote: RemotePlayer;
+  speechBubble?: string;
+  emojiReaction?: string;
+}) {
+  const groupRef = useRef<Group>(null);
+  const movingRef = useRef(false);
+
+  useFrame(() => {
+    const g = groupRef.current;
+    if (!g) return;
+    const dx = remote.x - g.position.x;
+    const dz = remote.z - g.position.z;
+    const dist = Math.hypot(dx, dz);
+    movingRef.current = dist > 0.04;
+    if (dist > 0.005) {
+      g.position.x += dx * 0.22;
+      g.position.z += dz * 0.22;
+    }
+    g.rotation.y = lerpAngle(g.rotation.y, remote.rotationY, 0.22);
+  });
+
+  return (
+    <PastelAvatar
+      ref={groupRef}
+      profile={{
+        nickname: remote.nickname,
+        color: remote.avatarColor,
+        accessory: remote.accessory,
+        statusBadge: remote.statusBadge
+      }}
+      position={[remote.x, 0, remote.z]}
+      rotationY={remote.rotationY}
+      isMovingRef={movingRef}
+      speechBubble={speechBubble}
+      emojiReaction={emojiReaction}
+      drink={remote.drink}
+      voiceActive={remote.voiceActive}
+    />
+  );
+}
+
 function WorldScene({
   profile,
   selfId,
@@ -36,6 +90,8 @@ function WorldScene({
   emojis,
   drink,
   voiceActive,
+  joystickRef,
+  cameraMode,
   onMoveSync,
   targetOverride,
   onClearTargetOverride,
@@ -45,16 +101,18 @@ function WorldScene({
   isModalOpen,
   keysPressed
 }: WorldSceneProps) {
-  const { camera } = useThree();
-  const [pos, setPos] = useState<[number, number, number]>([0, 0, 5]);
-  const [rotationY, setRotationY] = useState(Math.PI);
-  const [isMoving, setIsMoving] = useState(false);
+  const { camera, size } = useThree();
+  const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const avatarRef = useRef<Group>(null);
+  const isMovingRef = useRef(false);
+  const rippleRef = useRef<Mesh>(null);
 
-  const posRef = useRef<[number, number, number]>([0, 0, 5]);
+  const posRef = useRef<[number, number, number]>([0, 0, 5.2]);
   const rotRef = useRef(Math.PI);
   const clickTargetRef = useRef<[number, number] | null>(null);
   const lastZoneIdRef = useRef<string | null>(null);
-  const desiredCamPos = useRef(new Vector3());
+  const overviewAppliedRef = useRef(false);
+  const followDeltaRef = useRef(new Vector3());
 
   useEffect(() => {
     if (targetOverride) {
@@ -63,62 +121,119 @@ function WorldScene({
     }
   }, [targetOverride, onClearTargetOverride]);
 
-  useFrame((_, delta) => {
+  // Smoothly switch between Follow mode and Cosmic Overview mode
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    if (cameraMode === 'overview' && !overviewAppliedRef.current) {
+      overviewAppliedRef.current = true;
+      const aspect = size.width / Math.max(1, size.height);
+      // Pull camera farther back on narrow portrait screens so the full floating island fits
+      const distScale = aspect < 0.9 ? 1.88 : 1.05;
+      controls.target.set(0, -1.5, 0);
+      camera.position.set(0, 27 * distScale, 40 * distScale);
+      controls.update();
+    } else if (cameraMode === 'follow' && overviewAppliedRef.current) {
+      overviewAppliedRef.current = false;
+      const [ax, , az] = posRef.current;
+      controls.target.set(ax, 1.1, az);
+      camera.position.set(ax, 9.5, az + 12.5);
+      controls.update();
+    }
+  }, [camera, cameraMode, size.height, size.width]);
+
+  useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
-    let dx = 0;
-    let dz = 0;
+    let inX = joystickRef.current.x;
+    let inY = joystickRef.current.y;
 
     if (!isModalOpen) {
       const keys = keysPressed.current;
-      if (keys.has('KeyW') || keys.has('ArrowUp')) dz -= 1;
-      if (keys.has('KeyS') || keys.has('ArrowDown')) dz += 1;
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
-      if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) inY -= 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) inY += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) inX -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) inX += 1;
     }
 
+    const controls = controlsRef.current;
+    const azimuth = controls ? controls.getAzimuthalAngle() : 0;
+    const speed = 7.4;
     let moving = false;
-    const speed = 7.2;
+    const prevX = posRef.current[0];
+    const prevZ = posRef.current[2];
 
-    if (dx !== 0 || dz !== 0) {
+    if (Math.hypot(inX, inY) > 0.05) {
       clickTargetRef.current = null;
-      const len = Math.hypot(dx, dz);
-      dx /= len;
-      dz /= len;
-      const [nx, nz] = resolveWorldMovement(posRef.current[0] + dx * speed * dt, posRef.current[2] + dz * speed * dt);
+      const { wx, wz } = cameraRelativeMovement(inX, inY, azimuth);
+      const [nx, nz] = resolveWorldMovement(prevX + wx * speed * dt, prevZ + wz * speed * dt);
       posRef.current = [nx, 0, nz];
-      rotRef.current = Math.atan2(dx, dz);
+      rotRef.current = lerpAngle(rotRef.current, Math.atan2(wx, wz), 0.24);
       moving = true;
     } else if (clickTargetRef.current) {
       const [tx, tz] = clickTargetRef.current;
-      const toX = tx - posRef.current[0];
-      const toZ = tz - posRef.current[2];
+      const toX = tx - prevX;
+      const toZ = tz - prevZ;
       const dist = Math.hypot(toX, toZ);
-      if (dist < 0.25) {
+      if (dist < 0.22) {
         clickTargetRef.current = null;
       } else {
         const step = Math.min(dist, speed * dt);
         const ux = toX / dist;
         const uz = toZ / dist;
-        const [nx, nz] = resolveWorldMovement(posRef.current[0] + ux * step, posRef.current[2] + uz * step);
+        const [nx, nz] = resolveWorldMovement(prevX + ux * step, prevZ + uz * step);
         posRef.current = [nx, 0, nz];
-        rotRef.current = Math.atan2(ux, uz);
+        rotRef.current = lerpAngle(rotRef.current, Math.atan2(ux, uz), 0.24);
         moving = true;
       }
     }
 
+    isMovingRef.current = moving;
+
+    // Update avatar group transform directly at 60fps with ZERO React re-renders
+    if (avatarRef.current) {
+      avatarRef.current.position.set(posRef.current[0], 0, posRef.current[2]);
+      avatarRef.current.rotation.y = rotRef.current;
+    }
+
+    // Update click destination ripple marker
+    if (rippleRef.current) {
+      if (clickTargetRef.current) {
+        rippleRef.current.visible = true;
+        rippleRef.current.position.set(clickTargetRef.current[0], 0.05, clickTargetRef.current[1]);
+        const pulse = 0.85 + Math.sin(clock.getElapsedTime() * 6) * 0.2;
+        rippleRef.current.scale.set(pulse, pulse, 1);
+      } else {
+        rippleRef.current.visible = false;
+      }
+    }
+
+    // Move OrbitControls target smoothly with avatar in follow mode (keeps user zoom/orbit angle intact!)
+    if (controls && cameraMode === 'follow') {
+      const dx = posRef.current[0] - prevX;
+      const dz = posRef.current[2] - prevZ;
+      if (dx !== 0 || dz !== 0) {
+        followDeltaRef.current.set(dx, 0, dz);
+        controls.target.add(followDeltaRef.current);
+        camera.position.add(followDeltaRef.current);
+      }
+      // Gentle pull if user panned away while in follow mode
+      const targetDesiredX = posRef.current[0];
+      const targetDesiredZ = posRef.current[2];
+      const lerpFactor = 0.08;
+      const shiftX = (targetDesiredX - controls.target.x) * lerpFactor;
+      const shiftZ = (targetDesiredZ - controls.target.z) * lerpFactor;
+      if (Math.abs(shiftX) > 0.001 || Math.abs(shiftZ) > 0.001) {
+        controls.target.x += shiftX;
+        controls.target.z += shiftZ;
+        camera.position.x += shiftX;
+        camera.position.z += shiftZ;
+      }
+    }
+
     if (moving) {
-      setPos([...posRef.current]);
-      setRotationY(rotRef.current);
       onMoveSync(posRef.current[0], posRef.current[2], rotRef.current);
     }
-    setIsMoving(moving);
 
-    // Smooth camera follow
-    desiredCamPos.current.set(posRef.current[0], 9.5, posRef.current[2] + 11.5);
-    camera.position.lerp(desiredCamPos.current, 0.08);
-    camera.lookAt(posRef.current[0], 1.2, posRef.current[2]);
-
-    // Check nearest zone
     const detected = findNearestZone(posRef.current[0], posRef.current[2]);
     const nextId = detected?.id ?? null;
     if (nextId !== lastZoneIdRef.current) {
@@ -129,24 +244,51 @@ function WorldScene({
 
   return (
     <>
-      <color attach="background" args={['#FFEAF2']} />
-      <fog attach="fog" args={['#FFEAF2', 26, 56]} />
-
-      <hemisphereLight args={['#FFFDF9', '#F8D7E3', 1.1]} />
+      <hemisphereLight args={['#E9D8FD', '#3A2B5E', 1.15]} />
       <directionalLight
-        position={[12, 18, 10]}
-        intensity={1.15}
-        color="#FFF5E6"
+        position={[14, 24, 12]}
+        intensity={1.35}
+        color="#FFF5E8"
         castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-bias={-0.0006}
+        shadow-normalBias={0.04}
+        shadow-camera-left={-25}
+        shadow-camera-right={25}
+        shadow-camera-top={25}
+        shadow-camera-bottom={-25}
+        shadow-camera-near={1}
+        shadow-camera-far={70}
+      />
+      <pointLight position={[0, 4, 0]} intensity={1.1} distance={26} color="#FFB7CE" />
+
+      <OrbitControls
+        ref={controlsRef}
+        makeDefault
+        enableDamping
+        dampingFactor={0.08}
+        enableZoom
+        enableRotate
+        enablePan
+        minDistance={5.5}
+        maxDistance={110}
+        minPolarAngle={0.2}
+        maxPolarAngle={Math.PI * 0.54}
+        target={[0, 1.1, 5.2]}
       />
 
-      <BlossomPlaza
+      <FloatingSpaceIsland
         onGroundClick={(x, z) => {
           clickTargetRef.current = resolveWorldMovement(x, z);
         }}
       />
+
+      {/* Tap / Click Destination Ripple */}
+      <mesh ref={rippleRef} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.35, 0.55, 24]} />
+        <meshStandardMaterial color="#FFE082" emissive="#FFD54F" emissiveIntensity={1.6} />
+      </mesh>
 
       <CozyBuildings
         activeZoneId={nearZone?.id ?? null}
@@ -157,10 +299,11 @@ function WorldScene({
       />
 
       <PastelAvatar
+        ref={avatarRef}
         profile={profile}
-        position={pos}
-        rotationY={rotationY}
-        isMoving={isMoving}
+        position={[0, 0, 5.2]}
+        rotationY={Math.PI}
+        isMovingRef={isMovingRef}
         speechBubble={bubbles[selfId]}
         emojiReaction={emojis[selfId]}
         drink={drink}
@@ -168,23 +311,18 @@ function WorldScene({
       />
 
       {remotePlayers.map((remote) => (
-        <PastelAvatar
+        <RemoteAvatarItem
           key={remote.id}
-          profile={{
-            nickname: remote.nickname,
-            color: remote.avatarColor,
-            accessory: remote.accessory,
-            statusBadge: remote.statusBadge
-          }}
-          position={[remote.x, 0, remote.z]}
-          rotationY={remote.rotationY}
-          isMoving={false}
+          remote={remote}
           speechBubble={bubbles[remote.id]}
           emojiReaction={emojis[remote.id]}
-          drink={remote.drink}
-          voiceActive={remote.voiceActive}
         />
       ))}
+
+      <EffectComposer multisampling={0}>
+        <Bloom mipmapBlur luminanceThreshold={0.9} intensity={0.75} />
+        <Vignette eskil={false} offset={0.2} darkness={0.42} />
+      </EffectComposer>
     </>
   );
 }
@@ -210,7 +348,12 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
   }, []);
 
   return (
-    <Canvas shadows camera={{ position: [0, 9.5, 16.5], fov: 46 }} className="h-full w-full">
+    <Canvas
+      shadows
+      dpr={[1, 2]}
+      camera={{ position: [0, 9.5, 17.7], fov: 48 }}
+      className="h-full w-full touch-none"
+    >
       <WorldScene {...props} keysPressed={keysPressed} />
     </Canvas>
   );

@@ -80,3 +80,24 @@
 - `.env`는 `.gitignore`에 포함되어 있으며 `docker-compose.prod.yml`은 `POSTGRES_PASSWORD` 미설정 시 에러로 중단되도록 구성(하드코딩 방지)
 - 유튜브 URL 및 아바타 닉네임·채팅 입력값은 서버·클라이언트 양쪽에서 길이 제한 및 정규식(`extractYoutubeVideoId`)으로 검증
 - 추후 외부 공개 배포 시에는 HTTPS/WSS 적용, JWT 기반 인증 도입, 로컬 개발용 Docker DB 비밀번호 교체가 필요합니다.
+
+
+---
+
+## [2026-12-08 15:23] 모바일 퍼스트 & 우주 부양 섬 3D 리뉴얼 + 브라우저 실화면 QA
+
+### 1. 개선 배경 (사용자 피드백 반영)
+- 기존 평면 잔디·고정 카메라·PC 기준 HUD에서 벗어나, **모바일 터치(가상 조이스틱 + 핀치 줌/드래그 회전)**를 기본으로 **우주 공간에 떠 있는 파스텔 섬**으로 전면 개편
+
+### 2. 주요 변경 사항
+- **외부 라이브러리 추가**: `@react-three/postprocessing` + `postprocessing` (Bloom 네온 글로우 & Vignette), `framer-motion` (모바일 하단 액션/채팅 애니메이션)
+- **우주 부양 섬 (`FloatingSpaceIsland.tsx`)**: GLSL 성운 스카이 돔, 3D 별빛·반짝임, 고리 행성·달·위성 크리스탈 섬 4개, 하단 크리스탈 암석 & 별빛 폭포, 둘레 랜턴·난간, 해시 기반 잔디 텍스처 적용
+- **60fps 이동 & 카메라 (`MetaverseCanvas.tsx`, `PastelAvatar.tsx`, `movementMath.ts`, `VirtualJoystick.tsx`)**:
+  - `useFrame` 내 `setState` 제거 → `Group` ref 직접 갱신 + 팔/다리 스윙 애니메이션으로 부드러운 60fps 이동 구현
+  - `OrbitControls` 확대/축소(`minDistance: 5.5`, `maxDistance: 110`)·자유 회전·패닝 및 카메라 기준 방향 이동(`cameraRelativeMovement`), `[섬 전체보기 / 추적뷰]` 전환 버튼 추가
+  - 모바일 하단 가상 조이스틱(`VirtualJoystick`) 및 가로 스크롤 빠른 이동 바 적용
+- **5개 랜드마크 건물 리뉴얼 (`CozyBuildings.tsx`)**: 각 건물이 중앙 광장 포털 패드를 정면으로 바라보도록 정렬하고 유리 온실(스터디), 전구 마키(영화관), 네온 아케이드(오락실), 테라스 파라솔·마카롱(카페), 미러볼 네온 링(노래방)으로 고도화
+
+### 3. 검증 결과
+- 브라우저 실화면 QA (`390×844` 모바일 & `1280×720` 데스크톱): 콘솔/페이지 에러 0건, Z-fighting 제거 및 모바일 전체뷰 프레이밍 검증
+- `npm run verify`: 웹 11개 + 서버 20개 = **31개 테스트**, `typecheck`, `lint`, `build` 모두 통과

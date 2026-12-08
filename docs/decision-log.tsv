@@ -12,3 +12,4 @@ timestamp	issue	phase	action	outcome	summary
 2026-12-08T15:01:00+09:00	Issue #5	cinema	implement_movie_search_and_recs	done	TMDB 폴백 한국어 큐레이션 검색, 영화 서랍(찜/별점/한줄평), 선호 장르 기반 추천 엔진 구현
 2026-12-08T15:02:15+09:00	Issue #6	karaoke	implement_karaoke_queue_and_favorites	done	TownRoom 공유 예약 큐, 안전한 유튜브 MR 임베드, 애창곡 TOP 누적 집계 API 구현
 2026-12-08T15:03:32+09:00	Issue #7	scale	integrate_colyseus_redis_and_docker_prod	done	RedisDriver/RedisPresence 연동, /health DB·Redis 실연결 확인 및 프로덕션 Docker 패키징 완료
+2026-12-08T15:23:20+09:00	Visual Overhaul	mobile_space_island	rebuild_cosmic_island_mobile_hud	done	우주 성운 GLSL 하늘, 공중 부양 섬(크리스탈·폭포·위성 섬), Bloom 후처리, OrbitControls 확대/축소/회전, 60fps ref 기반 아바타 이동, 모바일 가상 조이스틱·HUD 리뉴얼 및 브라우저 QA 통과
