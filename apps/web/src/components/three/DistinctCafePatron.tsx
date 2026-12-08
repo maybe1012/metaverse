@@ -22,6 +22,7 @@ interface DistinctCafePatronProps {
   rotationY?: number;
   isMovingRef?: React.MutableRefObject<boolean>;
   poseMode: 'stand' | 'study-seated';
+  seatHeight?: number;
   studyPhase: 'auto' | 'sipping';
   phaseOffset?: number;
   speechBubble?: string;
@@ -199,6 +200,7 @@ export const DistinctCafePatron = forwardRef<Group, DistinctCafePatronProps>(
       rotationY = 0,
       isMovingRef,
       poseMode,
+      seatHeight = 0.48,
       studyPhase,
       phaseOffset = 0,
       speechBubble,
@@ -229,7 +231,7 @@ export const DistinctCafePatron = forwardRef<Group, DistinctCafePatronProps>(
 
       if (bodyRef.current) {
         bodyRef.current.position.y = isSeated
-          ? 0.48
+          ? seatHeight
           : 0.86 + (moving ? Math.abs(Math.sin(t * 7.5)) * 0.024 : 0);
       }
 

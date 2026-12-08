@@ -1,7 +1,7 @@
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { ContactShadows, RoundedBox, Sparkles, useGLTF } from '@react-three/drei';
-import { BackSide, DoubleSide, type Group } from 'three';
+import { ContactShadows, RoundedBox, useGLTF } from '@react-three/drei';
+import { DoubleSide, type Group } from 'three';
 import { ClampedOrbitControls } from './ClampedOrbitControls';
 import {
   DistinctCafePatron,
@@ -23,19 +23,42 @@ interface StudyCafeInteriorProps {
   hideLabels?: boolean;
 }
 
-type DeskVariant = 'window-studio' | 'focus-booth' | 'trestle-oak' | 'steel-walnut' | 'marble-round';
-type ChairVariant = 'swivel' | 'oak-four-leg' | 'bistro-metal' | 'walnut-armchair';
-
 interface CoStudierSeed {
   id: string;
   name: string;
   task: string;
   persona: DistinctPatronPersona;
-  deskPos: [number, number, number];
-  deskVariant: DeskVariant;
-  chairVariant: ChairVariant;
+  seatHeight: number;
   schedule: CoStudierWaypointConfig;
 }
+
+const MODEL_URLS = {
+  woodenTable01: '/assets/models/wooden_table_01/WoodenTable_01_1k.gltf',
+  woodenTable02: '/assets/models/wooden_table_02/WoodenTable_02_1k.gltf',
+  roundTable: '/assets/models/coffee_table_round/coffee_table_round_01_1k.gltf',
+  greenChair: '/assets/models/green_chair/GreenChair_01_1k.gltf',
+  armchair: '/assets/models/armchair/ArmChair_01_1k.gltf',
+  barChair: '/assets/models/bar_chair/bar_chair_round_01_1k.gltf',
+  sofa: '/assets/models/sofa/Sofa_01_1k.gltf',
+  coffeeCart: '/assets/models/coffee_cart/CoffeeCart_01_1k.gltf',
+  shelf: '/assets/models/shelf_01/Shelf_01_1k.gltf',
+  deskLamp: '/assets/models/desk_lamp/desk_lamp_arm_01_1k.gltf',
+  hangingLamp: '/assets/models/hanging_lamp/hanging_industrial_lamp_1k.gltf',
+  pottedPlant: '/assets/models/potted_plant/potted_plant_02_1k.gltf',
+  lantern: '/assets/models/lantern/Lantern_01_1k.gltf',
+  laptop: '/assets/models/laptop/classic_laptop_1k.gltf'
+} as const;
+
+// Communal diagonal table center at [2.25, 0, 1.25], rotated -0.24 rad (~-14 deg)
+const COMMUNAL_ANGLE = -0.24;
+const PLAYER_SEAT: [number, number] = [1.85, 2.02];
+const MINJI_SEAT: [number, number] = [2.68, 0.48];
+const PLAYER_YAW = Math.atan2(2.25 - PLAYER_SEAT[0], 1.25 - PLAYER_SEAT[1]);
+const MINJI_YAW = Math.atan2(2.25 - MINJI_SEAT[0], 1.25 - MINJI_SEAT[1]);
+
+// Cozy coffee lounge corner center [-2.4, 0, 1.4], Yujin in armchair at [-1.25, 2.05]
+const YUJIN_SEAT: [number, number] = [-1.25, 2.05];
+const YUJIN_YAW = Math.atan2(-2.4 - YUJIN_SEAT[0], 1.4 - YUJIN_SEAT[1]);
 
 const LIVING_COSTUDIERS: CoStudierSeed[] = [
   {
@@ -52,22 +75,21 @@ const LIVING_COSTUDIERS: CoStudierSeed[] = [
       shoeColor: '#FFFDF9',
       heightScale: 0.98
     },
-    deskPos: [-3.3, 0, -1.7],
-    deskVariant: 'focus-booth',
-    chairVariant: 'walnut-armchair',
+    seatHeight: 0.46,
     schedule: {
-      seatPos: [-3.3, -1.0],
-      aislePos: [-1.8, -0.3],
-      doorPos: [0, 4.4],
-      breakPos: [-1.6, 5.8],
+      seatPos: MINJI_SEAT,
+      seatRotY: MINJI_YAW,
+      aislePos: [3.65, 0.25],
+      doorPos: [0.4, 4.35],
+      breakPos: [-0.8, 5.85],
       phaseOffset: 0,
-      breakLabel: '🌿 초원 바람 쐬는 중'
+      breakLabel: '🌿 초원 테라스 산책'
     }
   },
   {
     id: 'npc-seoyeon',
     name: '서연',
-    task: '📖 영어 리딩',
+    task: '📖 창가 독서',
     persona: {
       name: '서연',
       preset: 'bob-cardigan',
@@ -78,22 +100,21 @@ const LIVING_COSTUDIERS: CoStudierSeed[] = [
       shoeColor: '#4A3B32',
       heightScale: 0.96
     },
-    deskPos: [3.3, 0, -1.7],
-    deskVariant: 'trestle-oak',
-    chairVariant: 'oak-four-leg',
+    seatHeight: 0.64,
     schedule: {
-      seatPos: [3.3, -1.0],
-      aislePos: [2.0, -0.9],
-      doorPos: [3.8, -2.1],
-      breakPos: [4.6, -2.5],
+      seatPos: [1.35, -3.55],
+      seatRotY: Math.PI,
+      aislePos: [1.65, -2.5],
+      doorPos: [3.6, -2.0],
+      breakPos: [4.25, -1.6],
       phaseOffset: 11,
-      breakLabel: '☕ 따뜻한 차 마시는 중'
+      breakLabel: '☕ 에스프레소 주문 중'
     }
   },
   {
     id: 'npc-jihoon',
     name: '지훈',
-    task: '✍️ 코딩 & 자격증',
+    task: '✍️ 코딩 집중',
     persona: {
       name: '지훈',
       preset: 'boy-hoodie',
@@ -104,22 +125,21 @@ const LIVING_COSTUDIERS: CoStudierSeed[] = [
       shoeColor: '#E2E8F0',
       heightScale: 1.04
     },
-    deskPos: [-3.3, 0, 1.8],
-    deskVariant: 'steel-walnut',
-    chairVariant: 'swivel',
+    seatHeight: 0.46,
     schedule: {
-      seatPos: [-3.3, 2.5],
-      aislePos: [-1.7, 2.8],
-      doorPos: [0, 4.4],
-      breakPos: [1.7, 5.8],
+      seatPos: [-3.5, -1.0],
+      seatRotY: Math.PI,
+      aislePos: [-2.1, -0.6],
+      doorPos: [0, 4.35],
+      breakPos: [1.65, 5.85],
       phaseOffset: 22,
-      breakLabel: '🌿 잠깐 산책 휴식'
+      breakLabel: '🌿 바람 쐬는 중'
     }
   },
   {
     id: 'npc-yujin',
     name: '유진',
-    task: '🎨 디자인 스케치',
+    task: '🎨 드로잉',
     persona: {
       name: '유진',
       preset: 'beret-artist',
@@ -130,52 +150,29 @@ const LIVING_COSTUDIERS: CoStudierSeed[] = [
       shoeColor: '#4A3B32',
       heightScale: 1.0
     },
-    deskPos: [3.3, 0, 1.8],
-    deskVariant: 'marble-round',
-    chairVariant: 'bistro-metal',
+    seatHeight: 0.46,
     schedule: {
-      seatPos: [3.3, 2.5],
-      aislePos: [1.8, 2.2],
-      doorPos: [3.8, -0.8],
-      breakPos: [4.8, -2.1],
+      seatPos: YUJIN_SEAT,
+      seatRotY: YUJIN_YAW,
+      aislePos: [-0.45, 2.3],
+      doorPos: [3.5, -1.2],
+      breakPos: [4.35, -1.4],
       phaseOffset: 33,
-      breakLabel: '🍵 허브티 리필 중'
+      breakLabel: '🍵 허브티 한 잔'
     }
   }
 ];
 
-const MEADOW_SKY_VERT = /* glsl */ `
-  varying vec3 vDir;
-  void main() {
-    vDir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const MEADOW_SKY_FRAG = /* glsl */ `
-  varying vec3 vDir;
-  void main() {
-    vec3 d = normalize(vDir);
-    float up = clamp(d.y, 0.0, 1.0);
-    vec3 horizon = vec3(0.84, 0.95, 0.99);
-    vec3 midSky = vec3(0.44, 0.78, 0.96);
-    vec3 zenith = vec3(0.20, 0.54, 0.88);
-    vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.34, up));
-    col = mix(col, zenith, smoothstep(0.34, 0.95, up));
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
-function ClonedStudyProp({
+function ClonedGltfAsset({
   url,
-  position,
+  position = [0, 0, 0],
   rotation = [0, 0, 0],
   scale = 1
 }: {
   url: string;
-  position: [number, number, number];
+  position?: [number, number, number];
   rotation?: [number, number, number];
-  scale?: number;
+  scale?: number | [number, number, number];
 }) {
   const { scene } = useGLTF(url);
   const cloned = useMemo(() => {
@@ -186,250 +183,11 @@ function ClonedStudyProp({
     });
     return c;
   }, [scene]);
+
   return <primitive object={cloned} position={position} rotation={rotation} scale={scale} />;
 }
 
-/**
- * High-craft 360-degree sunlit meadow, organic tree canopies, wildflowers, and outdoor timber terrace.
- */
-function Meadow360World() {
-  const hills = useMemo(
-    () => [
-      { pos: [-26, -1.2, -32] as [number, number, number], sx: 24, sy: 5.5, sz: 18, col: '#5CC975' },
-      { pos: [28, -1.2, -30] as [number, number, number], sx: 24, sy: 6.2, sz: 20, col: '#4EBE6A' },
-      { pos: [-34, -1.2, 16] as [number, number, number], sx: 22, sy: 5.2, sz: 22, col: '#63CE7D' },
-      { pos: [34, -1.2, 18] as [number, number, number], sx: 22, sy: 5.6, sz: 20, col: '#4EBE6A' },
-      { pos: [0, -1.5, -42] as [number, number, number], sx: 32, sy: 7.2, sz: 18, col: '#43AD5E' },
-      { pos: [0, -1.4, 40] as [number, number, number], sx: 30, sy: 6.2, sz: 18, col: '#58C472' }
-    ],
-    []
-  );
-
-  const trees = useMemo(
-    () =>
-      Array.from({ length: 18 }, (_, i) => {
-        const angle = (i / 18) * Math.PI * 2 + 0.14;
-        const r = 15.2 + (i % 3) * 5.2;
-        return {
-          x: Math.cos(angle) * r,
-          z: Math.sin(angle) * r,
-          scale: 0.85 + (i % 3) * 0.25,
-          shade: i % 2 === 0 ? '#2E8B57' : '#3CA368'
-        };
-      }),
-    []
-  );
-
-  const wildflowers = useMemo(
-    () =>
-      Array.from({ length: 24 }, (_, i) => {
-        const a = (i / 24) * Math.PI * 2;
-        const r = 11.2 + (i % 4) * 1.4;
-        return {
-          x: Math.cos(a) * r,
-          z: Math.sin(a) * r,
-          color: ['#FEF08A', '#FBCFE8', '#FFFFFF', '#BAE6FD'][i % 4]!
-        };
-      }),
-    []
-  );
-
-  const clouds = useMemo(
-    () => [
-      [-28, 22, -45] as [number, number, number],
-      [26, 25, -40] as [number, number, number],
-      [-42, 20, 24] as [number, number, number],
-      [40, 24, 28] as [number, number, number]
-    ],
-    []
-  );
-
-  return (
-    <group>
-      <mesh>
-        <sphereGeometry args={[140, 32, 24]} />
-        <shaderMaterial
-          side={BackSide}
-          depthWrite={false}
-          vertexShader={MEADOW_SKY_VERT}
-          fragmentShader={MEADOW_SKY_FRAG}
-        />
-      </mesh>
-
-      <mesh position={[35, 34, -55]}>
-        <sphereGeometry args={[4.2, 20, 20]} />
-        <meshBasicMaterial color="#FFFBEB" />
-      </mesh>
-
-      {clouds.map(([cx, cy, cz], idx) => (
-        <group key={idx} position={[cx, cy, cz]}>
-          <mesh>
-            <sphereGeometry args={[3.2, 16, 14]} />
-            <meshBasicMaterial color="#FFFFFF" transparent opacity={0.92} />
-          </mesh>
-          <mesh position={[2.6, -0.4, 0]}>
-            <sphereGeometry args={[2.3, 16, 14]} />
-            <meshBasicMaterial color="#FFFFFF" transparent opacity={0.92} />
-          </mesh>
-          <mesh position={[-2.5, -0.5, 0.3]}>
-            <sphereGeometry args={[2.1, 16, 14]} />
-            <meshBasicMaterial color="#FFFFFF" transparent opacity={0.92} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Seamless Sunlit Green Meadow Floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]} receiveShadow>
-        <circleGeometry args={[135, 64]} />
-        <meshStandardMaterial color="#68CF7D" roughness={0.92} />
-      </mesh>
-
-      {hills.map((h, idx) => (
-        <mesh key={idx} position={h.pos} scale={[h.sx, h.sy, h.sz]} receiveShadow>
-          <sphereGeometry args={[1, 24, 16]} />
-          <meshStandardMaterial color={h.col} roughness={0.9} />
-        </mesh>
-      ))}
-
-      {/* Soft Organic Canopy Meadow Trees (no jagged faceted blocks) */}
-      {trees.map((t, idx) => (
-        <group key={idx} position={[t.x, -0.05, t.z]} scale={t.scale}>
-          <mesh position={[0, 1.15, 0]} castShadow>
-            <cylinderGeometry args={[0.14, 0.24, 2.3, 12]} />
-            <meshStandardMaterial color="#6D4C3D" roughness={0.86} />
-          </mesh>
-          <mesh position={[0, 2.85, 0]} castShadow>
-            <sphereGeometry args={[1.25, 18, 16]} />
-            <meshStandardMaterial color={t.shade} roughness={0.82} />
-          </mesh>
-          <mesh position={[-0.75, 2.45, 0.45]} castShadow>
-            <sphereGeometry args={[0.85, 16, 14]} />
-            <meshStandardMaterial color="#47B575" roughness={0.82} />
-          </mesh>
-          <mesh position={[0.7, 2.55, -0.35]} castShadow>
-            <sphereGeometry args={[0.9, 16, 14]} />
-            <meshStandardMaterial color="#34A867" roughness={0.82} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Meadow Wildflower Patches */}
-      {wildflowers.map((f, idx) => (
-        <mesh key={idx} position={[f.x, 0.04, f.z]}>
-          <sphereGeometry args={[0.12, 8, 8]} />
-          <meshStandardMaterial color={f.color} roughness={0.6} />
-        </mesh>
-      ))}
-
-      {/* Exterior Wooden Meadow Veranda Deck */}
-      <RoundedBox position={[0, -0.03, 0.8]} args={[17.6, 0.08, 15.2]} radius={0.03} receiveShadow>
-        <meshStandardMaterial color="#D6AD84" roughness={0.72} />
-      </RoundedBox>
-
-      <Sparkles count={35} scale={[22, 5, 22]} position={[0, 2.5, 0]} size={1.4} speed={0.2} color="#FEF9C3" />
-    </group>
-  );
-}
-
-/**
- * Tactile 4-legged / 5-star studio chairs resting solidly at y = 0 (never floating).
- */
-function DetailedCafeChair({ variant }: { variant: ChairVariant }) {
-  if (variant === 'swivel') {
-    const legAngles = [0, 1.256, 2.513, 3.769, 5.026];
-    return (
-      <group position={[0, 0, 0.72]}>
-        {/* 5-star Chrome Pedestal Base grounded at y = 0 */}
-        <mesh position={[0, 0.22, 0]} castShadow>
-          <cylinderGeometry args={[0.035, 0.04, 0.36, 14]} />
-          <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.22} />
-        </mesh>
-        {legAngles.map((ang, idx) => (
-          <group key={idx} rotation={[0, ang, 0]}>
-            <mesh position={[0, 0.055, 0.14]} rotation={[-0.18, 0, 0]} castShadow>
-              <boxGeometry args={[0.038, 0.032, 0.28]} />
-              <meshStandardMaterial color="#64748B" metalness={0.82} roughness={0.26} />
-            </mesh>
-            <mesh position={[0, 0.025, 0.26]} castShadow>
-              <cylinderGeometry args={[0.024, 0.024, 0.04, 10]} />
-              <meshStandardMaterial color="#1E293B" roughness={0.6} />
-            </mesh>
-          </group>
-        ))}
-        {/* Cushioned Studio Seat & Curved Backrest */}
-        <RoundedBox position={[0, 0.43, 0]} args={[0.52, 0.075, 0.48]} radius={0.035} smoothness={4} castShadow>
-          <meshStandardMaterial color="#475569" roughness={0.68} />
-        </RoundedBox>
-        <mesh position={[0, 0.62, 0.23]} castShadow>
-          <cylinderGeometry args={[0.025, 0.025, 0.32, 10]} />
-          <meshStandardMaterial color="#94A3B8" metalness={0.8} roughness={0.25} />
-        </mesh>
-        <RoundedBox position={[0, 0.78, 0.22]} args={[0.48, 0.34, 0.065]} radius={0.03} smoothness={4} castShadow>
-          <meshStandardMaterial color="#64748B" roughness={0.68} />
-        </RoundedBox>
-      </group>
-    );
-  }
-
-  const isMetal = variant === 'bistro-metal';
-  const frameColor = isMetal ? '#1E293B' : variant === 'walnut-armchair' ? '#5C4033' : '#9C7552';
-  const cushionColor =
-    variant === 'bistro-metal' ? '#FCE7F3' : variant === 'walnut-armchair' ? '#3F6E5D' : '#E7E5E4';
-
-  const legs: [number, number, number, number][] = [
-    [-0.21, 0.21, -0.1, 0.1],
-    [0.21, 0.21, 0.1, 0.1],
-    [-0.21, -0.21, -0.1, -0.1],
-    [0.21, -0.21, 0.1, -0.1]
-  ];
-
-  return (
-    <group position={[0, 0, 0.72]}>
-      {/* 4 Tapered Grounded Chair Legs touching y = 0 */}
-      {legs.map(([lx, lz, sx, sz], idx) => (
-        <mesh
-          key={idx}
-          position={[lx * 0.94, 0.215, lz * 0.94]}
-          rotation={[sz * 0.45, 0, -sx * 0.45]}
-          castShadow
-        >
-          <cylinderGeometry args={[0.022, 0.015, 0.44, 10]} />
-          <meshStandardMaterial color={frameColor} roughness={0.45} metalness={isMetal ? 0.8 : 0.1} />
-        </mesh>
-      ))}
-      {/* Sculpted Wood/Fabric Seat Pad */}
-      <RoundedBox position={[0, 0.435, 0]} args={[0.5, 0.065, 0.48]} radius={0.03} smoothness={4} castShadow>
-        <meshStandardMaterial color={cushionColor} roughness={0.65} />
-      </RoundedBox>
-      {/* Backrest Supports */}
-      {[-0.19, 0.19].map((bx) => (
-        <mesh key={bx} position={[bx, 0.63, 0.21]} rotation={[-0.08, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.018, 0.018, 0.4, 10]} />
-          <meshStandardMaterial color={frameColor} roughness={0.45} metalness={isMetal ? 0.8 : 0.1} />
-        </mesh>
-      ))}
-      {/* Contoured Backrest */}
-      <RoundedBox position={[0, 0.8, 0.22]} args={[0.48, 0.28, 0.06]} radius={0.028} smoothness={4} castShadow>
-        <meshStandardMaterial color={variant === 'walnut-armchair' ? cushionColor : frameColor} roughness={0.55} />
-      </RoundedBox>
-      {/* Optional Armrests on Walnut Armchair */}
-      {variant === 'walnut-armchair' &&
-        [-0.24, 0.24].map((ax) => (
-          <group key={ax}>
-            <mesh position={[ax, 0.54, -0.05]} castShadow>
-              <cylinderGeometry args={[0.015, 0.015, 0.2, 8]} />
-              <meshStandardMaterial color={frameColor} roughness={0.5} />
-            </mesh>
-            <RoundedBox position={[ax, 0.64, 0.06]} args={[0.045, 0.035, 0.36]} radius={0.015} smoothness={3} castShadow>
-              <meshStandardMaterial color={frameColor} roughness={0.5} />
-            </RoundedBox>
-          </group>
-        ))}
-    </group>
-  );
-}
-
-function PorcelainMug({
+function CoffeeCupProp({
   position,
   color = '#FFFDF9'
 }: {
@@ -438,256 +196,256 @@ function PorcelainMug({
 }) {
   return (
     <group position={position}>
-      <mesh castShadow>
-        <cylinderGeometry args={[0.05, 0.042, 0.11, 16]} />
-        <meshStandardMaterial color={color} roughness={0.28} />
+      <mesh position={[0, 0.005, 0]} receiveShadow>
+        <cylinderGeometry args={[0.072, 0.052, 0.012, 18]} />
+        <meshStandardMaterial color={color} roughness={0.25} />
       </mesh>
-      <mesh position={[0.048, 0.005, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <torusGeometry args={[0.028, 0.008, 8, 16, Math.PI]} />
-        <meshStandardMaterial color={color} roughness={0.28} />
+      <mesh position={[0, 0.058, 0]} castShadow>
+        <cylinderGeometry args={[0.048, 0.038, 0.095, 18]} />
+        <meshStandardMaterial color={color} roughness={0.25} />
       </mesh>
-      {/* Warm Coffee Surface inside */}
-      <mesh position={[0, 0.046, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.042, 14]} />
-        <meshStandardMaterial color="#6F4E37" roughness={0.25} />
+      <mesh position={[0.046, 0.06, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        <torusGeometry args={[0.025, 0.007, 8, 14, Math.PI]} />
+        <meshStandardMaterial color={color} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.098, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.04, 14]} />
+        <meshStandardMaterial color="#5C3A21" roughness={0.2} />
       </mesh>
     </group>
   );
 }
 
-function PottedDeskPlant({ position }: { position: [number, number, number] }) {
+function OpenStudyNotebook({
+  position,
+  rotationY = 0
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
   return (
-    <group position={position}>
-      <mesh position={[0, 0.055, 0]} castShadow>
-        <cylinderGeometry args={[0.075, 0.055, 0.11, 14]} />
-        <meshStandardMaterial color="#E07A5F" roughness={0.75} />
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[-0.12, 0, 0]} rotation={[0, 0, 0.04]} castShadow>
+        <boxGeometry args={[0.22, 0.018, 0.28]} />
+        <meshStandardMaterial color="#FFFDF7" roughness={0.82} />
       </mesh>
-      {[0, 1.4, 2.8, 4.2, 5.4].map((ang, i) => (
-        <mesh
-          key={i}
-          position={[Math.cos(ang) * 0.04, 0.14 + (i % 2) * 0.03, Math.sin(ang) * 0.04]}
-          rotation={[0.45 * Math.sin(ang), ang, 0.45 * Math.cos(ang)]}
-        >
-          <sphereGeometry args={[0.048, 10, 10]} />
-          <meshStandardMaterial color={i % 2 === 0 ? '#4ADE80' : '#22C55E'} roughness={0.7} />
-        </mesh>
+      <mesh position={[0.11, 0, 0]} rotation={[0, 0, -0.04]} castShadow>
+        <boxGeometry args={[0.22, 0.018, 0.28]} />
+        <meshStandardMaterial color="#F8FAFC" roughness={0.82} />
+      </mesh>
+      <mesh position={[0.15, 0.016, 0.04]} rotation={[Math.PI / 2, 0, 0.35]}>
+        <cylinderGeometry args={[0.007, 0.007, 0.15, 8]} />
+        <meshStandardMaterial color="#FB7185" roughness={0.35} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Populated wooden Shelf_01 with colorful books & pottery accents.
+ */
+function PopulatedBookshelf({
+  position,
+  rotationY = 0
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  const shelves = [0.42, 0.88, 1.34, 1.76];
+  const palette = ['#FDE68A', '#9BE3C8', '#FCA5A5', '#BAE6FD', '#C4B5FD', '#FDBA74'];
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <ClonedGltfAsset url={MODEL_URLS.shelf} />
+      {shelves.map((sy, si) => (
+        <group key={si} position={[-0.3, sy, 0.13]}>
+          {Array.from({ length: 7 }, (_, bi) => (
+            <mesh key={bi} position={[bi * 0.075, 0.11, 0]} castShadow>
+              <boxGeometry args={[0.048, 0.21 - ((bi + si) % 3) * 0.025, 0.16]} />
+              <meshStandardMaterial color={palette[(bi + si) % palette.length]!} roughness={0.68} />
+            </mesh>
+          ))}
+        </group>
       ))}
     </group>
   );
 }
 
-function ArticulatedBrassLamp({
-  position,
-  hasLampOn = true,
-  shadeColor = '#FEF3C7'
-}: {
-  position: [number, number, number];
-  hasLampOn?: boolean;
-  shadeColor?: string;
-}) {
+function HangingPendant({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
-      <mesh position={[0, 0.015, 0]} castShadow>
-        <cylinderGeometry args={[0.085, 0.095, 0.03, 16]} />
-        <meshStandardMaterial color="#D97706" metalness={0.82} roughness={0.24} />
+      <ClonedGltfAsset url={MODEL_URLS.hangingLamp} />
+      <mesh position={[0, -1.24, 0]}>
+        <sphereGeometry args={[0.075, 12, 12]} />
+        <meshStandardMaterial color="#FFF7E2" emissive="#FDBA74" emissiveIntensity={1.9} />
       </mesh>
-      <mesh position={[-0.02, 0.18, -0.02]} rotation={[0.18, 0, -0.14]} castShadow>
-        <cylinderGeometry args={[0.014, 0.018, 0.34, 10]} />
-        <meshStandardMaterial color="#D97706" metalness={0.82} roughness={0.24} />
-      </mesh>
-      <mesh position={[0.04, 0.35, 0.05]} rotation={[0.35, 0, -0.2]} castShadow>
-        <coneGeometry args={[0.12, 0.12, 18]} />
+      <pointLight position={[0, -1.38, 0]} intensity={1.7} distance={7.5} decay={1.6} color="#FFD9A0" />
+    </group>
+  );
+}
+
+/**
+ * Photoreal 360-degree sunlit glass conservatory over oak floors + exterior meadow veranda deck
+ * opening straight onto the Clarens Midday green hill HDRI panorama.
+ */
+function MeadowConservatoryArchitecture() {
+  const woodTex = usePbrTextureSet('wood', 7, 5);
+  const concreteTex = usePbrTextureSet('concrete', 3, 2);
+
+  const glassWallPanels = useMemo(
+    () => [
+      // Panoramic North Wall looking out onto green meadow hills
+      { pos: [0, 2.25, -4.9] as [number, number, number], args: [13.4, 3.7, 0.05] as [number, number, number] },
+      // Panoramic West & East glass walls
+      { pos: [-6.8, 2.25, 0] as [number, number, number], args: [0.05, 3.7, 9.8] as [number, number, number] },
+      { pos: [6.8, 2.25, 0] as [number, number, number], args: [0.05, 3.7, 9.8] as [number, number, number] },
+      // South glass flanking veranda open doorway [-1.6 .. 1.6]
+      { pos: [-4.2, 2.25, 4.9] as [number, number, number], args: [5.2, 3.7, 0.05] as [number, number, number] },
+      { pos: [4.2, 2.25, 4.9] as [number, number, number], args: [5.2, 3.7, 0.05] as [number, number, number] }
+    ],
+    []
+  );
+
+  const timberPillars = useMemo<[number, number][]>(
+    () => [
+      [-6.8, -4.9],
+      [-3.4, -4.9],
+      [0, -4.9],
+      [3.4, -4.9],
+      [6.8, -4.9],
+      [-6.8, 0],
+      [6.8, 0],
+      [-6.8, 4.9],
+      [-1.6, 4.9],
+      [1.6, 4.9],
+      [6.8, 4.9]
+    ],
+    []
+  );
+
+  return (
+    <group>
+      {/* Natural Stone/Timber Ground Apron & Extended Sunlit Veranda overlooking HDRI hills */}
+      <RoundedBox position={[0, -0.04, 0.9]} args={[17.8, 0.09, 15.2]} radius={0.03} receiveShadow>
         <meshStandardMaterial
-          color={shadeColor}
-          emissive={hasLampOn ? '#FBBF24' : '#000000'}
-          emissiveIntensity={hasLampOn ? 1.25 : 0}
+          map={woodTex.map}
+          normalMap={woodTex.normalMap}
+          roughnessMap={woodTex.roughnessMap}
+          color="#B78C65"
+          roughness={0.72}
+        />
+      </RoundedBox>
+
+      {/* Low Exterior Terrace Glass Balustrade */}
+      <mesh position={[0, 0.45, 8.4]}>
+        <boxGeometry args={[17.6, 0.85, 0.05]} />
+        <meshPhysicalMaterial color="#E0F2FE" roughness={0.06} transparent opacity={0.18} side={DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0.89, 8.4]}>
+        <boxGeometry args={[17.6, 0.05, 0.09]} />
+        <meshStandardMaterial color="#5C4033" roughness={0.5} />
+      </mesh>
+
+      {/* Warm Rich Indoor Oak Flooring */}
+      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[13.6, 9.8]} />
+        <meshStandardMaterial
+          map={woodTex.map}
+          normalMap={woodTex.normalMap}
+          roughnessMap={woodTex.roughnessMap}
+          color="#C99C72"
+          roughness={0.52}
         />
       </mesh>
+
+      {/* Cozy Lounge Textured Linen Rug under Sofa/Coffee Table */}
+      <mesh position={[-2.4, 0.018, 1.4]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <circleGeometry args={[2.25, 48]} />
+        <meshStandardMaterial
+          map={concreteTex.map}
+          normalMap={concreteTex.normalMap}
+          color="#EFE6D8"
+          roughness={0.95}
+        />
+      </mesh>
+
+      {/* Warm Plaster Acoustic Accent Wall behind Espresso Bar (East Corner) */}
+      <mesh position={[6.72, 2.15, -2.2]} receiveShadow>
+        <boxGeometry args={[0.16, 4.3, 4.8]} />
+        <meshStandardMaterial
+          map={concreteTex.map}
+          normalMap={concreteTex.normalMap}
+          color="#E5DDD0"
+          roughness={0.86}
+        />
+      </mesh>
+
+      {/* Low Timber Window Sill Skirting */}
+      <mesh position={[0, 0.16, -4.9]} receiveShadow>
+        <boxGeometry args={[13.8, 0.32, 0.18]} />
+        <meshStandardMaterial color="#6D4C3D" roughness={0.62} />
+      </mesh>
+      <mesh position={[-6.8, 0.16, 0]} receiveShadow>
+        <boxGeometry args={[0.18, 0.32, 9.9]} />
+        <meshStandardMaterial color="#6D4C3D" roughness={0.62} />
+      </mesh>
+      <mesh position={[-4.2, 0.16, 4.9]} receiveShadow>
+        <boxGeometry args={[5.3, 0.32, 0.18]} />
+        <meshStandardMaterial color="#6D4C3D" roughness={0.62} />
+      </mesh>
+      <mesh position={[4.2, 0.16, 4.9]} receiveShadow>
+        <boxGeometry args={[5.3, 0.32, 0.18]} />
+        <meshStandardMaterial color="#6D4C3D" roughness={0.62} />
+      </mesh>
+
+      {/* Architectural Panoramic Glass Walls */}
+      {glassWallPanels.map((panel, idx) => (
+        <mesh key={idx} position={panel.pos}>
+          <boxGeometry args={panel.args} />
+          <meshPhysicalMaterial
+            color="#F0F9FF"
+            roughness={0.05}
+            metalness={0.05}
+            transparent
+            opacity={0.12}
+            reflectivity={0.85}
+            side={DoubleSide}
+          />
+        </mesh>
+      ))}
+
+      {/* Dark Timber Frame Columns & Ceiling Rafters */}
+      {timberPillars.map(([px, pz], idx) => (
+        <mesh key={idx} position={[px, 2.15, pz]} castShadow>
+          <boxGeometry args={[0.15, 4.3, 0.15]} />
+          <meshStandardMaterial color="#4A3528" roughness={0.55} />
+        </mesh>
+      ))}
+      <mesh position={[0, 4.25, -4.9]}>
+        <boxGeometry args={[13.9, 0.2, 0.22]} />
+        <meshStandardMaterial color="#4A3528" roughness={0.58} />
+      </mesh>
+      <mesh position={[0, 4.25, 4.9]}>
+        <boxGeometry args={[13.9, 0.2, 0.22]} />
+        <meshStandardMaterial color="#4A3528" roughness={0.58} />
+      </mesh>
+      {[-3.4, 0, 3.4].map((rx) => (
+        <mesh key={rx} position={[rx, 4.28, 0]}>
+          <boxGeometry args={[0.12, 0.16, 10.0]} />
+          <meshStandardMaterial color="#4A3528" roughness={0.58} />
+        </mesh>
+      ))}
+
+      {/* Warm Cafe Hanging Pendants */}
+      <HangingPendant position={[2.25, 4.18, 1.25]} />
+      <HangingPendant position={[0, 4.18, -3.9]} />
+      <HangingPendant position={[-2.4, 4.18, 1.4]} />
+      <HangingPendant position={[5.1, 4.18, -1.6]} />
     </group>
   );
 }
 
 /**
- * Rich, varied study-cafe seating & desk stations: focus booth, white marble cafe table,
- * Scandinavian trestle desk, walnut steel desk, and central oak studio desk.
- * All laptops face +Z cleanly toward the seated person!
- */
-function StudyDeskStation({
-  position,
-  deskVariant = 'window-studio',
-  chairVariant = 'swivel',
-  hasLampOn = true
-}: {
-  position: [number, number, number];
-  deskVariant?: DeskVariant;
-  chairVariant?: ChairVariant;
-  hasLampOn?: boolean;
-}) {
-  const woodTex = usePbrTextureSet('wood', 2, 1);
-
-  return (
-    <group position={position}>
-      {/* Grounded 4-legged / Pedestal Chair */}
-      <DetailedCafeChair variant={chairVariant} />
-
-      {deskVariant === 'marble-round' ? (
-        <>
-          {/* White Carrara Marble Round Bistro Table + Brass Pedestal Base */}
-          <mesh position={[0, 0.72, -0.14]} castShadow receiveShadow>
-            <cylinderGeometry args={[0.66, 0.66, 0.045, 36]} />
-            <meshStandardMaterial color="#F8FAFC" roughness={0.22} metalness={0.05} />
-          </mesh>
-          <mesh position={[0, 0.36, -0.14]} castShadow>
-            <cylinderGeometry args={[0.045, 0.065, 0.7, 16]} />
-            <meshStandardMaterial color="#D97706" metalness={0.85} roughness={0.24} />
-          </mesh>
-          <mesh position={[0, 0.02, -0.14]} receiveShadow castShadow>
-            <cylinderGeometry args={[0.26, 0.32, 0.04, 24]} />
-            <meshStandardMaterial color="#B45309" metalness={0.85} roughness={0.28} />
-          </mesh>
-          {/* Sketchbook, Pastel Pencil Cup & Potted Succulent */}
-          <RoundedBox position={[0.04, 0.755, 0.06]} rotation={[0, -0.1, 0]} args={[0.34, 0.024, 0.26]} radius={0.008}>
-            <meshStandardMaterial color="#FFFDF8" roughness={0.7} />
-          </RoundedBox>
-          <PottedDeskPlant position={[-0.32, 0.74, -0.3]} />
-          <PorcelainMug position={[0.34, 0.8, -0.12]} color="#FDE68A" />
-        </>
-      ) : (
-        <>
-          {/* Desktop Surface (top at y = 0.75m) */}
-          <RoundedBox position={[0, 0.72, 0]} args={[1.85, 0.06, 0.96]} radius={0.025} smoothness={4} castShadow receiveShadow>
-            <meshStandardMaterial
-              map={woodTex.map}
-              normalMap={woodTex.normalMap}
-              roughnessMap={woodTex.roughnessMap}
-              color={
-                deskVariant === 'steel-walnut'
-                  ? '#8D6242'
-                  : deskVariant === 'trestle-oak'
-                    ? '#DEC09C'
-                    : '#C9A27E'
-              }
-              roughness={0.48}
-            />
-          </RoundedBox>
-
-          {/* Desk Legs by Variant */}
-          {deskVariant === 'trestle-oak' ? (
-            [-0.78, 0.78].map((lx) => (
-              <group key={lx} position={[lx, 0, 0]}>
-                <mesh position={[0, 0.35, -0.22]} rotation={[0.24, 0, 0]} castShadow>
-                  <cylinderGeometry args={[0.026, 0.02, 0.72, 10]} />
-                  <meshStandardMaterial color="#B89068" roughness={0.55} />
-                </mesh>
-                <mesh position={[0, 0.35, 0.22]} rotation={[-0.24, 0, 0]} castShadow>
-                  <cylinderGeometry args={[0.026, 0.02, 0.72, 10]} />
-                  <meshStandardMaterial color="#B89068" roughness={0.55} />
-                </mesh>
-              </group>
-            ))
-          ) : deskVariant === 'steel-walnut' ? (
-            [-0.82, 0.82].map((lx) => (
-              <group key={lx} position={[lx, 0, 0]}>
-                <mesh position={[0, 0.35, -0.36]} castShadow>
-                  <boxGeometry args={[0.045, 0.7, 0.045]} />
-                  <meshStandardMaterial color="#1E293B" metalness={0.85} roughness={0.25} />
-                </mesh>
-                <mesh position={[0, 0.35, 0.36]} castShadow>
-                  <boxGeometry args={[0.045, 0.7, 0.045]} />
-                  <meshStandardMaterial color="#1E293B" metalness={0.85} roughness={0.25} />
-                </mesh>
-                <mesh position={[0, 0.02, 0]} castShadow>
-                  <boxGeometry args={[0.045, 0.035, 0.76]} />
-                  <meshStandardMaterial color="#1E293B" metalness={0.85} roughness={0.25} />
-                </mesh>
-              </group>
-            ))
-          ) : (
-            [
-              [-0.82, -0.36],
-              [0.82, -0.36],
-              [-0.82, 0.36],
-              [0.82, 0.36]
-            ].map(([lx, lz], i) => (
-              <mesh key={i} position={[lx, 0.35, lz]} castShadow>
-                <cylinderGeometry args={[0.032, 0.022, 0.7, 12]} />
-                <meshStandardMaterial color="#5C4033" roughness={0.55} />
-              </mesh>
-            ))
-          )}
-
-          {/* Wrap-around Acoustic Focus Booth Wings for 1-person booth */}
-          {deskVariant === 'focus-booth' && (
-            <group>
-              <RoundedBox position={[0, 0.96, -0.46]} args={[1.88, 0.46, 0.05]} radius={0.02} castShadow>
-                <meshStandardMaterial color="#3F6E5D" roughness={0.78} />
-              </RoundedBox>
-              {[-0.91, 0.91].map((wx) => (
-                <RoundedBox key={wx} position={[wx, 0.96, -0.14]} args={[0.05, 0.46, 0.68]} radius={0.02} castShadow>
-                  <meshStandardMaterial color="#3F6E5D" roughness={0.78} />
-                </RoundedBox>
-              ))}
-              {/* Vertical Hardcover Study Books Stack */}
-              {[
-                { x: -0.68, col: '#9BE3C8', h: 0.24 },
-                { x: -0.63, col: '#FDE68A', h: 0.21 },
-                { x: -0.58, col: '#FCA5A5', h: 0.25 }
-              ].map((b, bi) => (
-                <mesh key={bi} position={[b.x, 0.75 + b.h / 2, -0.26]} castShadow>
-                  <boxGeometry args={[0.04, b.h, 0.18]} />
-                  <meshStandardMaterial color={b.col} roughness={0.65} />
-                </mesh>
-              ))}
-            </group>
-          )}
-
-          {/* Lamp & Cup */}
-          {deskVariant !== 'trestle-oak' && (
-            <ArticulatedBrassLamp
-              position={[-0.68, 0.75, -0.24]}
-              hasLampOn={hasLampOn}
-              shadeColor={deskVariant === 'steel-walnut' ? '#E2E8F0' : '#FEF3C7'}
-            />
-          )}
-          {deskVariant === 'trestle-oak' && <PottedDeskPlant position={[-0.68, 0.75, -0.22]} />}
-          <PorcelainMug position={[0.56, 0.805, 0.16]} />
-
-          {/* Open Textbook + Pen on Desk Surface */}
-          <group position={[0.08, 0.765, 0.24]} rotation={[0, -0.05, 0]}>
-            <mesh position={[-0.13, 0, 0]} rotation={[0, 0, 0.05]} castShadow>
-              <boxGeometry args={[0.23, 0.022, 0.3]} />
-              <meshStandardMaterial color="#FFFDF8" roughness={0.8} />
-            </mesh>
-            <mesh position={[0.12, 0, 0]} rotation={[0, 0, -0.05]} castShadow>
-              <boxGeometry args={[0.23, 0.022, 0.3]} />
-              <meshStandardMaterial color="#F8FAFC" roughness={0.8} />
-            </mesh>
-            <mesh position={[0.16, 0.018, 0.04]} rotation={[Math.PI / 2, 0, 0.4]}>
-              <cylinderGeometry args={[0.008, 0.008, 0.16, 8]} />
-              <meshStandardMaterial color="#FB7185" roughness={0.4} />
-            </mesh>
-          </group>
-
-          {/* Forward-Facing Laptop (screen faces +Z cleanly toward student!) */}
-          {deskVariant !== 'trestle-oak' && (
-            <Suspense fallback={null}>
-              <ClonedStudyProp
-                url="/assets/models/laptop/classic_laptop_1k.gltf"
-                position={[-0.22, 0.75, -0.1]}
-                rotation={[0, 0.14, 0]}
-                scale={0.72}
-              />
-            </Suspense>
-          )}
-        </>
-      )}
-    </group>
-  );
-}
-
-/**
- * Autonomous Living Co-Studier with a unique sculpted persona:
- * studies at desk -> sips tea -> walks out to coffee cart or green meadow veranda -> returns to study.
+ * Autonomous Living Co-Studier with a distinct sculpted persona & Polyhaven chair height calibration.
  */
 function LivingCoStudier({
   seed,
@@ -729,9 +487,10 @@ function LivingCoStudier({
       ref={wrapperRef}
       persona={seed.persona}
       position={[seed.schedule.seatPos[0], 0, seed.schedule.seatPos[1]]}
-      rotationY={Math.PI}
+      rotationY={seed.schedule.seatRotY ?? Math.PI}
       isMovingRef={isMovingRef}
       poseMode={poseMode}
+      seatHeight={seed.seatHeight}
       studyPhase={studyPhase}
       phaseOffset={seed.schedule.phaseOffset}
       speechBubble={displayBubble}
@@ -739,156 +498,6 @@ function LivingCoStudier({
       holdingCup={activity === 'sipping' || activity === 'break'}
       hideLabels={hideLabels}
     />
-  );
-}
-
-/**
- * 360-degree panoramic glass conservatory with indoor woven rug, planters, rafters, and meadow veranda.
- */
-function StudyConservatoryArchitecture() {
-  const woodTex = usePbrTextureSet('wood', 6, 5);
-
-  const glassWallPanels = useMemo(
-    () => [
-      { pos: [0, 2.2, -5.0] as [number, number, number], args: [13.8, 3.6, 0.06] as [number, number, number] },
-      { pos: [-7.0, 2.2, 0] as [number, number, number], args: [0.06, 3.6, 10.0] as [number, number, number] },
-      { pos: [7.0, 2.2, 0] as [number, number, number], args: [0.06, 3.6, 10.0] as [number, number, number] },
-      { pos: [-4.3, 2.2, 5.0] as [number, number, number], args: [5.4, 3.6, 0.06] as [number, number, number] },
-      { pos: [4.3, 2.2, 5.0] as [number, number, number], args: [5.4, 3.6, 0.06] as [number, number, number] }
-    ],
-    []
-  );
-
-  const pillars = useMemo<[number, number][]>(
-    () => [
-      [-7.0, -5.0],
-      [-3.5, -5.0],
-      [0, -5.0],
-      [3.5, -5.0],
-      [7.0, -5.0],
-      [-7.0, 0],
-      [7.0, 0],
-      [-7.0, 5.0],
-      [-1.6, 5.0],
-      [1.6, 5.0],
-      [7.0, 5.0]
-    ],
-    []
-  );
-
-  return (
-    <group>
-      {/* Warm Honey-Oak Floor */}
-      <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[14, 10]} />
-        <meshStandardMaterial
-          map={woodTex.map}
-          normalMap={woodTex.normalMap}
-          roughnessMap={woodTex.roughnessMap}
-          color="#C99F76"
-          roughness={0.58}
-        />
-      </mesh>
-
-      {/* Cozy Woven Cream Center Rug */}
-      <mesh position={[0, 0.008, 0.1]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[3.4, 48]} />
-        <meshStandardMaterial color="#F5EFE6" roughness={0.92} />
-      </mesh>
-
-      {/* Low Timber Window Sill Skirting */}
-      <mesh position={[0, 0.2, -5.0]} receiveShadow>
-        <boxGeometry args={[14.1, 0.4, 0.22]} />
-        <meshStandardMaterial color="#7C5840" roughness={0.68} />
-      </mesh>
-      <mesh position={[-7.0, 0.2, 0]} receiveShadow>
-        <boxGeometry args={[0.22, 0.4, 10.1]} />
-        <meshStandardMaterial color="#7C5840" roughness={0.68} />
-      </mesh>
-      <mesh position={[7.0, 0.2, 0]} receiveShadow>
-        <boxGeometry args={[0.22, 0.4, 10.1]} />
-        <meshStandardMaterial color="#7C5840" roughness={0.68} />
-      </mesh>
-      <mesh position={[-4.3, 0.2, 5.0]} receiveShadow>
-        <boxGeometry args={[5.5, 0.4, 0.22]} />
-        <meshStandardMaterial color="#7C5840" roughness={0.68} />
-      </mesh>
-      <mesh position={[4.3, 0.2, 5.0]} receiveShadow>
-        <boxGeometry args={[5.5, 0.4, 0.22]} />
-        <meshStandardMaterial color="#7C5840" roughness={0.68} />
-      </mesh>
-
-      {/* 360 Panoramic Glass Curtain Walls */}
-      {glassWallPanels.map((panel, idx) => (
-        <mesh key={idx} position={panel.pos}>
-          <boxGeometry args={panel.args} />
-          <meshPhysicalMaterial
-            color="#E0F2FE"
-            roughness={0.05}
-            metalness={0.05}
-            transparent
-            opacity={0.14}
-            side={DoubleSide}
-          />
-        </mesh>
-      ))}
-
-      {/* Timber Frame Columns & Overhead Ceiling Rafters */}
-      {pillars.map(([px, pz], idx) => (
-        <mesh key={idx} position={[px, 2.2, pz]} castShadow>
-          <boxGeometry args={[0.16, 4.4, 0.16]} />
-          <meshStandardMaterial color="#6D4C3D" roughness={0.62} />
-        </mesh>
-      ))}
-      <mesh position={[0, 4.25, -5.0]}>
-        <boxGeometry args={[14.2, 0.25, 0.24]} />
-        <meshStandardMaterial color="#5C4033" roughness={0.65} />
-      </mesh>
-      <mesh position={[0, 4.25, 5.0]}>
-        <boxGeometry args={[14.2, 0.25, 0.24]} />
-        <meshStandardMaterial color="#5C4033" roughness={0.65} />
-      </mesh>
-      {[-3.5, 0, 3.5].map((rx) => (
-        <mesh key={rx} position={[rx, 4.3, 0]}>
-          <boxGeometry args={[0.14, 0.18, 10.2]} />
-          <meshStandardMaterial color="#6D4C3D" roughness={0.62} />
-        </mesh>
-      ))}
-
-      {/* Indoor Corner Potted Plants */}
-      {[
-        [-6.1, 0, -4.1] as [number, number, number],
-        [6.1, 0, 4.1] as [number, number, number]
-      ].map(([px, , pz], idx) => (
-        <group key={idx} position={[px, 0, pz]}>
-          <mesh position={[0, 0.24, 0]} castShadow>
-            <cylinderGeometry args={[0.24, 0.18, 0.48, 16]} />
-            <meshStandardMaterial color="#E07A5F" roughness={0.75} />
-          </mesh>
-          <mesh position={[0, 0.8, 0]} castShadow>
-            <sphereGeometry args={[0.38, 14, 14]} />
-            <meshStandardMaterial color="#2E8B57" roughness={0.75} />
-          </mesh>
-          <mesh position={[-0.2, 0.65, 0.15]} castShadow>
-            <sphereGeometry args={[0.24, 12, 12]} />
-            <meshStandardMaterial color="#3CA368" roughness={0.75} />
-          </mesh>
-        </group>
-      ))}
-
-      {[-3.2, 0, 3.2].map((lx) => (
-        <group key={lx} position={[lx, 4.0, 0]}>
-          <mesh position={[0, 0.35, 0]}>
-            <cylinderGeometry args={[0.02, 0.02, 0.7, 8]} />
-            <meshStandardMaterial color="#475569" />
-          </mesh>
-          <mesh>
-            <sphereGeometry args={[0.18, 16, 16]} />
-            <meshStandardMaterial color="#FFFBEB" emissive="#FDE68A" emissiveIntensity={1.25} />
-          </mesh>
-        </group>
-      ))}
-    </group>
   );
 }
 
@@ -902,13 +511,12 @@ export function StudyCafeInterior({
 
   return (
     <>
-      <Meadow360World />
-
-      <hemisphereLight args={['#E0F2FE', '#68CF7D', 0.95]} />
+      <hemisphereLight args={['#E0F2FE', '#927B64', 0.52]} />
+      {/* Warm golden-afternoon sunbeams slanting diagonally through north-east meadow windows */}
       <directionalLight
-        position={[9, 16, 8]}
-        intensity={1.55}
-        color="#FFFDF5"
+        position={[11, 10, -10]}
+        intensity={1.95}
+        color="#FFE4B8"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -919,13 +527,12 @@ export function StudyCafeInterior({
         shadow-camera-top={10}
         shadow-camera-bottom={-10}
         shadow-camera-near={1}
-        shadow-camera-far={40}
+        shadow-camera-far={36}
       />
-      <pointLight position={[0, 3.5, 0]} intensity={1.05} distance={15} color="#FEF3C7" />
 
       <ClampedOrbitControls
-        initialCameraPosition={[0, 4.2, 7.6]}
-        initialTarget={[0, 1.0, 0.6]}
+        initialCameraPosition={[0.5, 4.1, 7.2]}
+        initialTarget={[0.2, 1.0, 0.2]}
         minDistance={3.0}
         maxDistance={13.5}
         minPolarAngle={0.22}
@@ -933,58 +540,124 @@ export function StudyCafeInterior({
         minCameraY={1.3}
         targetMinY={0.7}
         targetMaxY={2.0}
-        targetXZLimit={4.5}
+        targetXZLimit={4.6}
       />
 
       <Suspense fallback={null}>
-        <StudyConservatoryArchitecture />
+        <MeadowConservatoryArchitecture />
       </Suspense>
 
-      <ContactShadows position={[0, 0.004, 0]} opacity={0.32} scale={16} blur={2.0} far={2.5} resolution={512} />
+      <ContactShadows position={[0, 0.014, 0]} opacity={0.34} scale={16} blur={2.1} far={2.4} resolution={512} />
 
-      {/* Center Shared Desks + Varied Surroundings */}
-      <StudyDeskStation position={[0, 0, -1.7]} deskVariant="trestle-oak" chairVariant="oak-four-leg" />
-      <StudyDeskStation
-        position={[0, 0, 1.8]}
-        deskVariant="window-studio"
-        chairVariant="swivel"
-        hasLampOn={isStudying}
-      />
-      {LIVING_COSTUDIERS.map((seed) => (
-        <group key={seed.id}>
-          <StudyDeskStation
-            position={seed.deskPos}
-            deskVariant={seed.deskVariant}
-            chairVariant={seed.chairVariant}
-          />
-          <LivingCoStudier seed={seed} hideLabels={hideLabels} />
+      {/* Photoreal Polyhaven Cafe Zones */}
+      <Suspense fallback={null}>
+        {/* Zone A: Panoramic Meadow Window Bar Counter (z = -4.25) */}
+        <group position={[0, 0, -4.25]}>
+          <RoundedBox position={[0, 0.92, 0]} args={[5.4, 0.065, 0.62]} radius={0.025} castShadow receiveShadow>
+            <meshStandardMaterial color="#B58963" roughness={0.46} />
+          </RoundedBox>
+          {[-2.4, 0, 2.4].map((bx) => (
+            <mesh key={bx} position={[bx, 0.45, 0]} castShadow>
+              <cylinderGeometry args={[0.032, 0.028, 0.9, 10]} />
+              <meshStandardMaterial color="#1E293B" metalness={0.8} roughness={0.3} />
+            </mesh>
+          ))}
+          <ClonedGltfAsset url={MODEL_URLS.laptop} position={[1.35, 0.952, -0.05]} rotation={[0, 0, 0]} scale={0.72} />
+          <OpenStudyNotebook position={[0.0, 0.96, 0.08]} />
+          <CoffeeCupProp position={[1.75, 0.952, 0.05]} />
+          <ClonedGltfAsset url={MODEL_URLS.deskLamp} position={[-1.4, 0.95, -0.15]} scale={0.52} />
+          <ClonedGltfAsset url={MODEL_URLS.pottedPlant} position={[-2.15, 1.01, -0.05]} scale={0.5} />
         </group>
+        {[-1.35, 0, 1.35].map((bx) => (
+          <ClonedGltfAsset
+            key={bx}
+            url={MODEL_URLS.barChair}
+            position={[bx, 0, -3.55]}
+            rotation={[0, Math.PI, 0]}
+            scale={0.96}
+          />
+        ))}
+
+        {/* Zone B: Diagonal Communal Oak Study Table ([2.25, 0, 1.25], -14 deg) */}
+        <group position={[2.25, 0, 1.25]} rotation={[0, COMMUNAL_ANGLE, 0]}>
+          <ClonedGltfAsset url={MODEL_URLS.woodenTable01} scale={[1.22, 1.38, 1.36]} />
+          {/* Player side (+Z local -> facing player) */}
+          <ClonedGltfAsset url={MODEL_URLS.laptop} position={[-0.45, 0.76, 0.14]} rotation={[0, 0.08, 0]} scale={0.72} />
+          <OpenStudyNotebook position={[0.06, 0.77, 0.24]} />
+          <CoffeeCupProp position={[0.48, 0.76, 0.18]} />
+          <ClonedGltfAsset url={MODEL_URLS.deskLamp} position={[-0.85, 0.76, 0]} rotation={[0, 0.5, 0]} scale={0.55} />
+          {/* Minji opposite side (-Z local -> facing Minji) */}
+          <ClonedGltfAsset url={MODEL_URLS.laptop} position={[0.18, 0.76, -0.16]} rotation={[0, Math.PI, 0]} scale={0.68} />
+          <CoffeeCupProp position={[-0.28, 0.76, -0.18]} color="#A7F3D0" />
+        </group>
+        <ClonedGltfAsset
+          url={MODEL_URLS.greenChair}
+          position={[PLAYER_SEAT[0], 0, PLAYER_SEAT[1]]}
+          rotation={[0, PLAYER_YAW, 0]}
+          scale={0.94}
+        />
+        <ClonedGltfAsset
+          url={MODEL_URLS.greenChair}
+          position={[MINJI_SEAT[0], 0, MINJI_SEAT[1]]}
+          rotation={[0, MINJI_YAW, 0]}
+          scale={0.94}
+        />
+
+        {/* Zone C: Left Cozy Lounge Sofa + Round Oak Coffee Table + Armchair Reading Corner */}
+        <ClonedGltfAsset url={MODEL_URLS.roundTable} position={[-2.4, 0, 1.4]} scale={0.86} />
+        <ClonedGltfAsset url={MODEL_URLS.lantern} position={[-2.25, 0.42, 1.35]} scale={0.72} />
+        <CoffeeCupProp position={[-2.62, 0.42, 1.5]} color="#FDE68A" />
+        <OpenStudyNotebook position={[-2.15, 0.43, 1.65]} rotationY={-0.35} />
+        <ClonedGltfAsset
+          url={MODEL_URLS.sofa}
+          position={[-3.55, 0, 1.55]}
+          rotation={[0, Math.PI * 0.46, 0]}
+          scale={0.95}
+        />
+        <ClonedGltfAsset
+          url={MODEL_URLS.armchair}
+          position={[YUJIN_SEAT[0], 0, YUJIN_SEAT[1]]}
+          rotation={[0, YUJIN_YAW, 0]}
+          scale={0.88}
+        />
+
+        {/* Zone D: West Window Round Cafe Desk (Jihoon) */}
+        <ClonedGltfAsset url={MODEL_URLS.roundTable} position={[-3.5, 0, -1.85]} scale={[0.76, 1.5, 0.76]} />
+        <ClonedGltfAsset url={MODEL_URLS.laptop} position={[-3.5, 0.735, -1.9]} rotation={[0, 0.08, 0]} scale={0.72} />
+        <CoffeeCupProp position={[-3.12, 0.735, -1.78]} />
+        <ClonedGltfAsset url={MODEL_URLS.deskLamp} position={[-3.82, 0.735, -2.05]} rotation={[0, 0.4, 0]} scale={0.5} />
+        <ClonedGltfAsset url={MODEL_URLS.greenChair} position={[-3.5, 0, -1.0]} rotation={[0, Math.PI, 0]} scale={0.94} />
+
+        {/* East Espresso Bar & Bookcase Gallery Wall */}
+        <ClonedGltfAsset
+          url={MODEL_URLS.coffeeCart}
+          position={[5.35, 0, -1.65]}
+          rotation={[0, -Math.PI * 0.48, 0]}
+          scale={0.8}
+        />
+        <PopulatedBookshelf position={[5.6, 0, -4.65]} rotationY={Math.PI} />
+        <PopulatedBookshelf position={[4.55, 0, -4.65]} rotationY={Math.PI} />
+        <PopulatedBookshelf position={[-6.45, 0, -0.3]} rotationY={Math.PI / 2} />
+
+        {/* Fresh Indoor Potted Plants around Window Corners */}
+        <ClonedGltfAsset url={MODEL_URLS.pottedPlant} position={[-6.1, 0.1, -4.2]} scale={0.95} />
+        <ClonedGltfAsset url={MODEL_URLS.pottedPlant} position={[6.0, 0.1, 4.1]} scale={0.9} />
+        <ClonedGltfAsset url={MODEL_URLS.pottedPlant} position={[-5.9, 0.1, 4.1]} scale={0.85} />
+      </Suspense>
+
+      {/* 4 Living Distinct Study Cafe Patrons */}
+      {LIVING_COSTUDIERS.map((seed) => (
+        <LivingCoStudier key={seed.id} seed={seed} hideLabels={hideLabels} />
       ))}
 
-      {/* Coffee & Herbal Tea Counter + Cozy Corner Lounge */}
-      <Suspense fallback={null}>
-        <ClonedStudyProp
-          url="/assets/models/coffee_cart/CoffeeCart_01_1k.gltf"
-          position={[5.2, 0, -3.3]}
-          rotation={[0, -Math.PI * 0.35, 0]}
-          scale={0.74}
-        />
-        <ClonedStudyProp
-          url="/assets/models/sofa/Sofa_01_1k.gltf"
-          position={[-5.2, 0, 3.2]}
-          rotation={[0, Math.PI * 0.35, 0]}
-          scale={0.85}
-        />
-      </Suspense>
-
-      {/* Local User Avatar Seated Studying, Note-Taking, Daydreaming & Sipping Tea */}
+      {/* Local User Avatar Seated at Communal Oak Table with Notebook, Laptop & Sunlight */}
       <PastelAvatar
         profile={{
           ...profile,
           statusBadge: isStudying ? '📚 열공 중' : '📚 스터디카페'
         }}
-        position={[0, 0, 2.5]}
-        rotationY={Math.PI}
+        position={[PLAYER_SEAT[0], 0, PLAYER_SEAT[1]]}
+        rotationY={PLAYER_YAW}
         poseMode="study-seated"
         studyPhase="auto"
         isMoving={false}
@@ -992,7 +665,7 @@ export function StudyCafeInterior({
         hideLabels={hideLabels}
       />
 
-      {/* Online Friends also seated studying */}
+      {/* Online Friends studying together at the Bar Counter */}
       {onlineStudiers.slice(0, 2).map((friend, idx) => (
         <PastelAvatar
           key={friend.id}
@@ -1002,7 +675,7 @@ export function StudyCafeInterior({
             accessory: friend.accessory,
             statusBadge: friend.statusBadge
           }}
-          position={[idx === 0 ? 0 : -1.5, 0, -1.0]}
+          position={[idx === 0 ? -1.35 : 0, 0.18, -3.55]}
           rotationY={Math.PI}
           poseMode="study-seated"
           studyPhase="auto"

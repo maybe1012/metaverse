@@ -299,3 +299,22 @@
 
 ### 2. 검증 결과
 - `npm run verify`: `typecheck` + `lint` + `test`(웹 16개 + 서버 21개 = **총 37개 통과**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-08 16:32] 실사 Polyhaven 1K 가구 · 360도 초원 HDRI · 감성 라운지 스터디카페 전면 개편
+
+### 1. 목표
+- 딱딱한 교실식 일렬 책상 배열과 단순 도형 가구를 탈피하고, 실사 1K PBR 가구·조명과 실제 촬영된 360도 자연 초원 파노라마가 어우러진 감성 스터디카페 구축
+
+### 2. 주요 변경 사항
+- **실제 360° 초원 HDRI & 황금빛 햇살 (`MetaverseCanvas.tsx`, `StudyCafeInterior.tsx`)**:
+  - Polyhaven `clarens_midday_1k.hdr`를 배경과 IBL 환경 반사로 동시 적용해 통유리 너머 실제 초원 언덕과 하늘이 펼쳐지고, 오후 햇살 사선 그림자 + 엠버 펜던트 포인트 라이트가 실내를 비춥니다.
+- **Polyhaven 1K 실사 가구·소품 11종 도입**:
+  - 테이블/책상(`WoodenTable_01`, `coffee_table_round_01`), 의자/바스툴(`GreenChair_01`, `ArmChair_01`, `bar_chair_round_01`, `Sofa_01`), 조명/책장/화분(`hanging_industrial_lamp`, `desk_lamp_arm_01`, `Shelf_01`, `potted_plant_02`, `CoffeeCart_01`, `Lantern_01`)을 배치했습니다.
+- **비대칭 감성 카페 동선 (`studySchedule.ts`, `DistinctCafePatron.tsx`, `StudyCafeInterior.tsx`)**:
+  - 북측 **창가 메도우 바 카운터**(서연 바스툴 착석), 중앙 우측 **사선(`-14°`) 커뮤널 우드 테이블**(플레이어·민지 마주 앉기), 좌측 **리넨 러그 위 소파·암체어 독서 코너**(유진 착석), 서측 **원형 비스트로 창가석**(지훈 착석), 동측 **에스프레소 바 & 원목 책장 월**로 자연스럽게 분리했습니다.
+
+### 3. 검증 결과
+- `npm run verify`: `typecheck` + `lint` + `test`(웹 16개 + 서버 21개 = **총 37개 통과**) + `build` 100% 통과

@@ -9,6 +9,7 @@ export type CoStudierActivity =
 
 export interface CoStudierWaypointConfig {
   seatPos: [number, number];
+  seatRotY?: number;
   aislePos: [number, number];
   doorPos: [number, number];
   breakPos: [number, number];
@@ -60,6 +61,7 @@ export function evaluateCoStudierSchedule(
   config: CoStudierWaypointConfig
 ): CoStudierPoseSample {
   const duration = config.cycleDuration ?? 44;
+  const seatYaw = config.seatRotY ?? Math.PI;
   const phase = (((elapsedSeconds + config.phaseOffset) % duration) + duration) % duration;
 
   // Phase windows (relative to 44s canonical loop)
@@ -69,7 +71,7 @@ export function evaluateCoStudierSchedule(
     return {
       x: config.seatPos[0],
       z: config.seatPos[1],
-      rotationY: Math.PI,
+      rotationY: seatYaw,
       isMoving: false,
       poseMode: 'study-seated',
       studyPhase: 'auto',
@@ -81,7 +83,7 @@ export function evaluateCoStudierSchedule(
     return {
       x: config.seatPos[0],
       z: config.seatPos[1],
-      rotationY: Math.PI,
+      rotationY: seatYaw,
       isMoving: false,
       poseMode: 'study-seated',
       studyPhase: 'sipping',
@@ -125,7 +127,7 @@ export function evaluateCoStudierSchedule(
     };
   }
 
-  // Walking back into seat and turning around smoothly to face desk (Math.PI)
+  // Walking back into seat and turning around smoothly to face table/bar (seatYaw)
   const backT = (s - 0.87) / 0.13;
   const sample = samplePath(
     [config.breakPos, config.doorPos, config.aislePos, config.seatPos],
@@ -133,7 +135,7 @@ export function evaluateCoStudierSchedule(
   );
   const rotationY =
     backT > 0.88
-      ? lerpAngle(sample.yaw, Math.PI, (backT - 0.88) / 0.12)
+      ? lerpAngle(sample.yaw, seatYaw, (backT - 0.88) / 0.12)
       : sample.yaw;
 
   return {
