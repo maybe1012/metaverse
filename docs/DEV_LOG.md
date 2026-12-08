@@ -40,3 +40,43 @@
 ### 6. 개발자 복기 포인트
 - **"왜 계속 권한을 물어봤는가?"**: 현재 IDE 창이 `d:\Dev\AICC`에 열려 있어서, 그 바깥 폴더(`D:\dev\metaverse`)에 파일을 쓸 때마다 보안 확인이 떴습니다. **새 프로젝트 폴더(`D:\dev\metaverse`)를 직접 워크스페이스로 열면** 권한 확인 없이 AI가 훨씬 매끄럽게 파일을 수정하고 테스트까지 바로 실행할 수 있습니다.
 - 다음 단계에서는 `docs/AI_DEV_GUIDE.md`에 있는 5줄 프롬프트를 그대로 복사해 `Issue #2 (스터디카페)`부터 AI에게 맡겨보시면 됩니다!
+
+
+---
+
+## [2026-12-08 15:03] Issue #0 ~ #7 전체 기능 구현 · Docker 연동 · 최종 검증 완료
+
+### 1. 목표
+- `docs/ISSUES.md`의 `Issue #0 ~ #7` 완료 조건(Finish Condition)을 모두 충족하고, PostgreSQL + Redis 실연동 및 `npm run verify` 100% 통과 달성
+
+### 2. 구현 요약 (5개 파스텔 코지 공간 + 멀티플레이어 + 인프라)
+1. **인프라 & 광장 고도화 (`Issue #0`, `Issue #1`)**
+   - 로컬 PC 기존 PostgreSQL(5432)·Redis(6379)와의 포트 충돌을 피해 Docker 포트를 `5433`(PostgreSQL)·`6380`(Redis)으로 분리하고 Prisma 스키마 동기화 완료
+   - 중앙 분수대 및 5개 건물 AABB 충돌 방지(`resolveWorldMovement`), 돌길·가로등·벚꽃 잎 애니메이션 추가
+2. **민트 스터디카페 (`Issue #2`)**
+   - `POST/GET /api/study`, `GET /api/study/stats` 및 순수 통계 엔진(`computeStudyStats`: 일간·주간·과목 비중·연속 학습일) 구현
+   - 뽀모도로(25분/5분)·스톱워치 타이머, 과목·메모·집중도 저장, 주간 막대 그래프 및 `📚 열공 중` 아바타 상태 배지 연동
+3. **베리 파스텔 오락실 (`Issue #3`)**
+   - 60fps Canvas 슈팅 엔진(`pastelShooter.ts`: 웨이브·콤보 배수·피버 타임·파워업·스크린 셰이크) + Web Audio API 효과음(음소거 지원)
+   - `POST /api/arcade/scores`, `GET /api/arcade/leaderboard` 하이스코어 명예의 전당 구현
+4. **스트로베리 마카롱 카페 (`Issue #4`)**
+   - `TownRoom` 실시간 아바타·음료·채팅·말풍선·감정 이모지(`❤️`, `✨`, `👏`, `💃`) 동기화
+   - 초대 링크(`/?room=...`) 공유 및 WebRTC P2P 음성 채팅 시그널링(`rtc_offer`, `rtc_answer`, `rtc_ice`) 구현
+5. **피치 블라썸 영화관 (`Issue #5`)**
+   - `GET /api/movies/search`(TMDB 키 미설정 시 내장 한국어 큐레이션 자동 폴백), `POST/GET /api/movies/preferences`, `GET /api/movies/recommendations`
+   - `보고 싶어요/봤어요/별점/한줄평` 기반 장르 가중치 추천 엔진 및 추천 이유 표시
+6. **스타라이트 노래방 (`Issue #6`)**
+   - `TownRoom` 공유 예약 큐 실시간 동기화, 안전한 유튜브 ID 파싱(`extractYoutubeVideoId`) 및 `youtube-nocookie.com` 임베드
+   - `POST /api/karaoke/logs`, `GET /api/karaoke/favorites`로 곡별 부른 횟수·선호 키·메모 누적 및 '내 애창곡 TOP' 제공
+7. **Redis 분산 확장 & 프로덕션 Docker (`Issue #7`)**
+   - `REDIS_URL` 설정 시 `RedisDriver`·`RedisPresence`로 Colyseus 부팅(`colyseusOptions.ts`)
+   - `/health` 엔드포인트에서 PostgreSQL·Redis 실연결 상태 반환 및 `apps/server/Dockerfile`, `apps/web/Dockerfile`, `docker-compose.prod.yml` 구성
+
+### 3. 검증 결과
+- **`npm run verify`**: `typecheck` (web/server) + `lint` (0 errors, 0 warnings) + `test` (Web 8개 + Server 20개 = **총 28개 테스트 통과**) + `build` (web/server) 100% 통과
+- **실서버 통합 확인**: Docker PostgreSQL(`5433`)·Redis(`6380`) 기동 상태에서 서버 부팅 후 `/health` 응답 `{"ok":true,"db":true,"redis":true}` 확인
+
+### 4. 보안 체크리스트
+- `.env`는 `.gitignore`에 포함되어 있으며 `docker-compose.prod.yml`은 `POSTGRES_PASSWORD` 미설정 시 에러로 중단되도록 구성(하드코딩 방지)
+- 유튜브 URL 및 아바타 닉네임·채팅 입력값은 서버·클라이언트 양쪽에서 길이 제한 및 정규식(`extractYoutubeVideoId`)으로 검증
+- 추후 외부 공개 배포 시에는 HTTPS/WSS 적용, JWT 기반 인증 도입, 로컬 개발용 Docker DB 비밀번호 교체가 필요합니다.

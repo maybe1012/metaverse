@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { RoundedBox } from '@react-three/drei';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import type { Group } from 'three';
+import { ZONES } from '../../world/zones';
 
 interface BlossomPlazaProps {
   onGroundClick: (x: number, z: number) => void;
@@ -30,8 +32,15 @@ function SakuraTree({ position }: { position: [number, number, number] }) {
 }
 
 function FluffyCloud({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+  const ref = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (!ref.current) return;
+    const t = clock.getElapsedTime();
+    ref.current.position.y = position[1] + Math.sin(t * 0.4 + position[0]) * 0.25;
+  });
+
   return (
-    <group position={position} scale={scale}>
+    <group ref={ref} position={position} scale={scale}>
       <mesh position={[0, 0, 0]}>
         <sphereGeometry args={[1.2, 16, 16]} />
         <meshStandardMaterial color="#FFFFFF" roughness={0.9} />
@@ -43,6 +52,63 @@ function FluffyCloud({ position, scale = 1 }: { position: [number, number, numbe
       <mesh position={[1.05, -0.18, 0.1]}>
         <sphereGeometry args={[0.95, 14, 14]} />
         <meshStandardMaterial color="#FFF9FC" roughness={0.9} />
+      </mesh>
+    </group>
+  );
+}
+
+function SakuraPetals() {
+  const petalsRef = useRef<Group>(null);
+  const seeds = useMemo(
+    () =>
+      Array.from({ length: 24 }, (_, idx) => ({
+        x: ((idx * 7) % 30) - 15,
+        y: 2 + ((idx * 3) % 6),
+        z: ((idx * 11) % 28) - 14,
+        speed: 0.35 + (idx % 5) * 0.1,
+        phase: idx * 0.8
+      })),
+    []
+  );
+
+  useFrame(({ clock }) => {
+    if (!petalsRef.current) return;
+    const t = clock.getElapsedTime();
+    petalsRef.current.children.forEach((child, idx) => {
+      const seed = seeds[idx];
+      if (!seed) return;
+      const fall = (t * seed.speed + seed.phase) % 7;
+      child.position.set(
+        seed.x + Math.sin(t * 0.9 + seed.phase) * 0.7,
+        7.5 - fall,
+        seed.z + Math.cos(t * 0.7 + seed.phase) * 0.5
+      );
+      child.rotation.z = t * 1.3 + seed.phase;
+    });
+  });
+
+  return (
+    <group ref={petalsRef}>
+      {seeds.map((s, idx) => (
+        <mesh key={idx} position={[s.x, s.y, s.z]}>
+          <sphereGeometry args={[0.08, 6, 6]} />
+          <meshBasicMaterial color={idx % 2 === 0 ? '#FFB7CE' : '#FFD8E6'} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function CozyLamp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 1.1, 0]} castShadow>
+        <cylinderGeometry args={[0.07, 0.1, 2.2, 10]} />
+        <meshStandardMaterial color="#FFFDF9" roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 2.3, 0]}>
+        <sphereGeometry args={[0.24, 14, 14]} />
+        <meshStandardMaterial color="#FFF3C4" emissive="#FFE082" emissiveIntensity={0.85} />
       </mesh>
     </group>
   );
@@ -111,6 +177,37 @@ export function BlossomPlaza({ onGroundClick }: BlossomPlazaProps) {
       {treePositions.map((pos, idx) => (
         <SakuraTree key={idx} position={pos} />
       ))}
+
+      {/* Stepping-stone paths from plaza to all 5 spaces */}
+      {ZONES.map((zone) => {
+        const [tx, tz] = zone.interactionPoint;
+        const steps = 4;
+        return Array.from({ length: steps }, (_, i) => {
+          const ratio = (i + 1.5) / (steps + 1.5);
+          const sx = tx * ratio;
+          const sz = tz * ratio;
+          return (
+            <mesh
+              key={`${zone.id}-${i}`}
+              position={[sx, 0.02, sz]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              onClick={handleGround}
+            >
+              <circleGeometry args={[0.55, 18]} />
+              <meshStandardMaterial color="#FFF7EC" roughness={0.85} />
+            </mesh>
+          );
+        });
+      })}
+
+      {/* Warm Cozy Streetlamps */}
+      <CozyLamp position={[-5.2, 0, -4.6]} />
+      <CozyLamp position={[5.2, 0, -4.6]} />
+      <CozyLamp position={[-5.8, 0, 4.2]} />
+      <CozyLamp position={[5.8, 0, 4.2]} />
+
+      {/* Drifting Sakura Petals */}
+      <SakuraPetals />
 
       {/* Floating Fluffy Clouds */}
       <FluffyCloud position={[-12, 13, -18]} scale={1.3} />

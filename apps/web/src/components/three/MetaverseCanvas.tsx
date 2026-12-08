@@ -4,10 +4,18 @@ import { Vector3 } from 'three';
 import { BlossomPlaza } from './BlossomPlaza';
 import { CozyBuildings } from './CozyBuildings';
 import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
-import { clampWorldPosition, findNearestZone, type ZoneConfig } from '../../world/zones';
+import { findNearestZone, resolveWorldMovement, type ZoneConfig } from '../../world/zones';
+import type { RemotePlayer } from '../../lib/useTownMultiplayer';
 
 interface MetaverseCanvasProps {
   profile: AvatarProfile;
+  selfId: string;
+  remotePlayers: RemotePlayer[];
+  bubbles: Record<string, string>;
+  emojis: Record<string, string>;
+  drink: string;
+  voiceActive: boolean;
+  onMoveSync: (x: number, z: number, rotationY: number) => void;
   targetOverride: [number, number] | null;
   onClearTargetOverride: () => void;
   nearZone: ZoneConfig | null;
@@ -22,6 +30,13 @@ interface WorldSceneProps extends MetaverseCanvasProps {
 
 function WorldScene({
   profile,
+  selfId,
+  remotePlayers,
+  bubbles,
+  emojis,
+  drink,
+  voiceActive,
+  onMoveSync,
   targetOverride,
   onClearTargetOverride,
   nearZone,
@@ -69,7 +84,7 @@ function WorldScene({
       const len = Math.hypot(dx, dz);
       dx /= len;
       dz /= len;
-      const [nx, nz] = clampWorldPosition(posRef.current[0] + dx * speed * dt, posRef.current[2] + dz * speed * dt);
+      const [nx, nz] = resolveWorldMovement(posRef.current[0] + dx * speed * dt, posRef.current[2] + dz * speed * dt);
       posRef.current = [nx, 0, nz];
       rotRef.current = Math.atan2(dx, dz);
       moving = true;
@@ -84,7 +99,7 @@ function WorldScene({
         const step = Math.min(dist, speed * dt);
         const ux = toX / dist;
         const uz = toZ / dist;
-        const [nx, nz] = clampWorldPosition(posRef.current[0] + ux * step, posRef.current[2] + uz * step);
+        const [nx, nz] = resolveWorldMovement(posRef.current[0] + ux * step, posRef.current[2] + uz * step);
         posRef.current = [nx, 0, nz];
         rotRef.current = Math.atan2(ux, uz);
         moving = true;
@@ -94,6 +109,7 @@ function WorldScene({
     if (moving) {
       setPos([...posRef.current]);
       setRotationY(rotRef.current);
+      onMoveSync(posRef.current[0], posRef.current[2], rotRef.current);
     }
     setIsMoving(moving);
 
@@ -128,7 +144,7 @@ function WorldScene({
 
       <BlossomPlaza
         onGroundClick={(x, z) => {
-          clickTargetRef.current = clampWorldPosition(x, z);
+          clickTargetRef.current = resolveWorldMovement(x, z);
         }}
       />
 
@@ -140,7 +156,35 @@ function WorldScene({
         }}
       />
 
-      <PastelAvatar profile={profile} position={pos} rotationY={rotationY} isMoving={isMoving} />
+      <PastelAvatar
+        profile={profile}
+        position={pos}
+        rotationY={rotationY}
+        isMoving={isMoving}
+        speechBubble={bubbles[selfId]}
+        emojiReaction={emojis[selfId]}
+        drink={drink}
+        voiceActive={voiceActive}
+      />
+
+      {remotePlayers.map((remote) => (
+        <PastelAvatar
+          key={remote.id}
+          profile={{
+            nickname: remote.nickname,
+            color: remote.avatarColor,
+            accessory: remote.accessory,
+            statusBadge: remote.statusBadge
+          }}
+          position={[remote.x, 0, remote.z]}
+          rotationY={remote.rotationY}
+          isMoving={false}
+          speechBubble={bubbles[remote.id]}
+          emojiReaction={emojis[remote.id]}
+          drink={remote.drink}
+          voiceActive={remote.voiceActive}
+        />
+      ))}
     </>
   );
 }
@@ -150,6 +194,8 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       keysPressed.current.add(e.code);
     };
     const onKeyUp = (e: KeyboardEvent) => {

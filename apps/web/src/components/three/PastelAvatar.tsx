@@ -17,9 +17,22 @@ interface PastelAvatarProps {
   position: [number, number, number];
   rotationY: number;
   isMoving: boolean;
+  speechBubble?: string;
+  emojiReaction?: string;
+  drink?: string;
+  voiceActive?: boolean;
 }
 
-export function PastelAvatar({ profile, position, rotationY, isMoving }: PastelAvatarProps) {
+export function PastelAvatar({
+  profile,
+  position,
+  rotationY,
+  isMoving,
+  speechBubble,
+  emojiReaction,
+  drink,
+  voiceActive
+}: PastelAvatarProps) {
   const bodyRef = useRef<Group>(null);
 
   useFrame(({ clock }) => {
@@ -139,15 +152,41 @@ export function PastelAvatar({ profile, position, rotationY, isMoving }: PastelA
           </mesh>
         )}
 
-        {/* Floating Nickname & Status Pill */}
-        <Html position={[0, 2.35, 0]} center distanceFactor={11}>
+        {/* Held Cafe Drink / Dessert Prop */}
+        {drink && (
+          <group position={[0.56, 0.72, 0.22]}>
+            <mesh castShadow>
+              <cylinderGeometry args={[0.11, 0.08, 0.24, 12]} />
+              <meshStandardMaterial
+                color={drink === 'smoothie' ? '#FF9EBB' : drink === 'macaron' ? '#9BE3C8' : '#FFFDF9'}
+                roughness={0.45}
+              />
+            </mesh>
+            <mesh position={[0, 0.14, 0]}>
+              <sphereGeometry args={[0.1, 10, 10]} />
+              <meshStandardMaterial color="#FFEAF2" />
+            </mesh>
+          </group>
+        )}
+
+        {/* Floating Nickname, Speech Bubble, Emoji & Status Pill */}
+        <Html position={[0, 2.45, 0]} center distanceFactor={11}>
           <div className="pointer-events-none flex flex-col items-center gap-1 whitespace-nowrap">
+            {emojiReaction && (
+              <span className="animate-bounce text-2xl drop-shadow-sm">{emojiReaction}</span>
+            )}
+            {speechBubble && (
+              <span className="max-w-[180px] truncate rounded-2xl border border-[#FFD6E6] bg-white/95 px-3 py-1 text-xs font-semibold text-[#4A3B32] shadow-md">
+                {speechBubble}
+              </span>
+            )}
             {profile.statusBadge && (
-              <span className="rounded-full bg-[#FFEAF2]/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#D65A86] shadow-sm border border-[#FFB7CE]/60">
+              <span className="rounded-full border border-[#FFB7CE]/60 bg-[#FFEAF2]/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#D65A86] shadow-sm">
                 {profile.statusBadge}
               </span>
             )}
-            <span className="rounded-full bg-white/90 px-3 py-0.5 text-xs font-bold text-[#4A3B32] shadow-sm border border-[#F3E2D8]">
+            <span className="rounded-full border border-[#F3E2D8] bg-white/90 px-3 py-0.5 text-xs font-bold text-[#4A3B32] shadow-sm">
+              {voiceActive ? '🎙️ ' : ''}
               {profile.nickname}
             </span>
           </div>

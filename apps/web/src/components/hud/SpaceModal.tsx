@@ -1,12 +1,116 @@
 import { X, Sparkles, CheckCircle2 } from 'lucide-react';
 import type { ZoneConfig } from '../../world/zones';
+import { StudyCafeModal } from './StudyCafeModal';
+import { ArcadeModal } from './ArcadeModal';
+import { CafeSocialModal } from './CafeSocialModal';
+import { CinemaModal } from './CinemaModal';
+import { KaraokeModal } from './KaraokeModal';
+import type { ChatMessage, KaraokeQueueItem, RemotePlayer } from '../../lib/useTownMultiplayer';
+
+export interface MultiplayerContextProps {
+  roomCode: string;
+  connected: boolean;
+  remotePlayers: RemotePlayer[];
+  chatMessages: ChatMessage[];
+  micOn: boolean;
+  voiceError: string;
+  drink: string;
+  karaokeCurrent: KaraokeQueueItem | null;
+  karaokeQueue: KaraokeQueueItem[];
+  sendChat: (text: string) => void;
+  sendEmoji: (emoji: string) => void;
+  sendDrink: (drink: string) => void;
+  toggleMic: () => void;
+  addKaraokeSong: (song: {
+    title: string;
+    artist: string;
+    youtubeUrl: string;
+    keyOffset: number;
+  }) => void;
+  removeKaraokeSong: (id: string) => void;
+  nextKaraokeSong: () => void;
+}
 
 interface SpaceModalProps {
   zone: ZoneConfig;
+  nickname: string;
+  multiplayer: MultiplayerContextProps;
+  onStatusChange: (badge: string) => void;
   onClose: () => void;
 }
 
-export function SpaceModal({ zone, onClose }: SpaceModalProps) {
+export function SpaceModal({
+  zone,
+  nickname,
+  multiplayer,
+  onStatusChange,
+  onClose
+}: SpaceModalProps) {
+  if (zone.id === 'study') {
+    return (
+      <StudyCafeModal
+        nickname={nickname}
+        onStatusChange={onStatusChange}
+        onClose={onClose}
+      />
+    );
+  }
+  if (zone.id === 'arcade') {
+    return (
+      <ArcadeModal
+        nickname={nickname}
+        onStatusChange={onStatusChange}
+        onClose={onClose}
+      />
+    );
+  }
+  if (zone.id === 'cafe') {
+    return (
+      <CafeSocialModal
+        roomCode={multiplayer.roomCode}
+        connected={multiplayer.connected}
+        selfNickname={nickname}
+        remotePlayers={multiplayer.remotePlayers}
+        chatMessages={multiplayer.chatMessages}
+        micOn={multiplayer.micOn}
+        voiceError={multiplayer.voiceError}
+        drink={multiplayer.drink}
+        onSendChat={multiplayer.sendChat}
+        onSendEmoji={multiplayer.sendEmoji}
+        onSelectDrink={multiplayer.sendDrink}
+        onToggleMic={() => void multiplayer.toggleMic()}
+        onStatusChange={onStatusChange}
+        onClose={onClose}
+      />
+    );
+  }
+  if (zone.id === 'cinema') {
+    return (
+      <CinemaModal
+        nickname={nickname}
+        onStatusChange={onStatusChange}
+        onClose={onClose}
+      />
+    );
+  }
+  if (zone.id === 'karaoke') {
+    return (
+      <KaraokeModal
+        nickname={nickname}
+        connected={multiplayer.connected}
+        micOn={multiplayer.micOn}
+        currentSong={multiplayer.karaokeCurrent}
+        queue={multiplayer.karaokeQueue}
+        onAddSong={multiplayer.addKaraokeSong}
+        onRemoveSong={multiplayer.removeKaraokeSong}
+        onNextSong={multiplayer.nextKaraokeSong}
+        onToggleMic={() => void multiplayer.toggleMic()}
+        onStatusChange={onStatusChange}
+        onClose={onClose}
+      />
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#4A3B32]/25 p-4 backdrop-blur-sm"

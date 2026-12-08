@@ -10,10 +10,12 @@
     "test": "vitest run",
     "build": "tsc",
     "prisma:generate": "prisma generate",
-    "prisma:push": "prisma db push"
+    "prisma:push": "node -e \"import('dotenv').then(d=>{d.config({path:'../../.env'});return import('node:child_process')}).then(c=>c.execSync('npx prisma db push',{stdio:'inherit'}))\""
   },
   "dependencies": {
     "@colyseus/core": "^0.15.0",
+    "@colyseus/redis-driver": "^0.15.6",
+    "@colyseus/redis-presence": "^0.15.6",
     "@colyseus/schema": "^2.0.0",
     "@colyseus/ws-transport": "^0.15.0",
     "@prisma/client": "^6.0.0",

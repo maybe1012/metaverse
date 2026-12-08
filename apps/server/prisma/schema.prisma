@@ -9,7 +9,7 @@ datasource db {
 
 model UserProfile {
   id          String   @id @default(cuid())
-  nickname    String   @unique
+  nickname    String
   avatarColor String   @default("#FF9EBB")
   accessory   String   @default("ribbon")
   createdAt   DateTime @default(now())
@@ -19,6 +19,8 @@ model UserProfile {
   moviePreferences MoviePreference[]
   arcadeScores     ArcadeScore[]
   karaokeLogs      KaraokeSongLog[]
+
+  @@index([nickname])
 }
 
 model StudySession {

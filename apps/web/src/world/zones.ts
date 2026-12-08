@@ -117,6 +117,50 @@ export function clampWorldPosition(x: number, z: number, limit = WORLD_LIMIT): [
   ];
 }
 
+const FOUNTAIN_RADIUS = 2.65;
+const BUILDING_HALF_W = 2.65;
+const BUILDING_HALF_D = 2.35;
+
+/**
+ * Clamps coordinates inside world bounds and resolves collisions against
+ * the central fountain and the 5 building footprints.
+ */
+export function resolveWorldMovement(x: number, z: number): [number, number] {
+  let [nx, nz] = clampWorldPosition(x, z);
+
+  // Push out from central fountain circle
+  const fDist = Math.hypot(nx, nz);
+  if (fDist < FOUNTAIN_RADIUS) {
+    if (fDist < 0.001) {
+      nz = FOUNTAIN_RADIUS;
+    } else {
+      const scale = FOUNTAIN_RADIUS / fDist;
+      nx *= scale;
+      nz *= scale;
+    }
+  }
+
+  // Push out from each building AABB
+  for (const zone of ZONES) {
+    const bx = zone.position[0];
+    const bz = zone.position[2];
+    const dx = nx - bx;
+    const dz = nz - bz;
+    const overlapX = BUILDING_HALF_W - Math.abs(dx);
+    const overlapZ = BUILDING_HALF_D - Math.abs(dz);
+
+    if (overlapX > 0 && overlapZ > 0) {
+      if (overlapX < overlapZ) {
+        nx = bx + (dx >= 0 ? BUILDING_HALF_W : -BUILDING_HALF_W);
+      } else {
+        nz = bz + (dz >= 0 ? BUILDING_HALF_D : -BUILDING_HALF_D);
+      }
+    }
+  }
+
+  return clampWorldPosition(nx, nz);
+}
+
 export function findNearestZone(x: number, z: number): ZoneConfig | null {
   let nearest: ZoneConfig | null = null;
   let bestDist = Infinity;

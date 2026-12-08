@@ -1,0 +1,339 @@
+export const GAME_WIDTH = 460;
+export const GAME_HEIGHT = 520;
+
+export type EnemyKind = 'slime' | 'cloud' | 'boss';
+export type PowerUpKind = 'multishot' | 'fever' | 'heal';
+
+export interface Bullet {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+}
+
+export interface Enemy {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  kind: EnemyKind;
+  label: string;
+  points: number;
+}
+
+export interface PowerUp {
+  x: number;
+  y: number;
+  vy: number;
+  kind: PowerUpKind;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  life: number;
+}
+
+export interface ShooterState {
+  playerX: number;
+  playerY: number;
+  hp: number;
+  maxHp: number;
+  score: number;
+  combo: number;
+  maxCombo: number;
+  enemiesDefeated: number;
+  wave: number;
+  feverGauge: number;
+  feverTimer: number;
+  multiShotTimer: number;
+  fireCooldown: number;
+  spawnTimer: number;
+  invincibleTimer: number;
+  shakeTimer: number;
+  nextEnemyId: number;
+  gameOver: boolean;
+  bullets: Bullet[];
+  enemies: Enemy[];
+  powerUps: PowerUp[];
+  particles: Particle[];
+}
+
+export interface StepInput {
+  dt: number;
+  moveX: number; // -1..1
+  moveY: number; // -1..1
+  pointerX?: number | null;
+  pointerY?: number | null;
+  firing: boolean;
+}
+
+export interface StepEvents {
+  shotFired: boolean;
+  enemyHit: boolean;
+  enemyDefeated: boolean;
+  feverActivated: boolean;
+  powerUpCollected: boolean;
+  playerDamaged: boolean;
+}
+
+const STRESS_LABELS = ['버그', '야근', '피로', '마감', '에러', '과제'];
+
+export function computeHitScore(basePoints: number, combo: number, isFever: boolean): number {
+  const comboMultiplier = 1 + Math.min(2, Math.floor(combo / 3) * 0.25);
+  const feverMultiplier = isFever ? 2 : 1;
+  return Math.round(basePoints * comboMultiplier * feverMultiplier);
+}
+
+export function createInitialShooterState(): ShooterState {
+  return {
+    playerX: GAME_WIDTH / 2,
+    playerY: GAME_HEIGHT - 64,
+    hp: 3,
+    maxHp: 3,
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    enemiesDefeated: 0,
+    wave: 1,
+    feverGauge: 0,
+    feverTimer: 0,
+    multiShotTimer: 0,
+    fireCooldown: 0,
+    spawnTimer: 0.4,
+    invincibleTimer: 0,
+    shakeTimer: 0,
+    nextEnemyId: 1,
+    gameOver: false,
+    bullets: [],
+    enemies: [],
+    powerUps: [],
+    particles: []
+  };
+}
+
+function spawnEnemyForWave(state: ShooterState): Enemy {
+  const id = state.nextEnemyId++;
+  const roll = (id * 37) % 10;
+  const kind: EnemyKind = id % 12 === 0 ? 'boss' : roll >= 6 ? 'cloud' : 'slime';
+  const radius = kind === 'boss' ? 28 : kind === 'cloud' ? 20 : 17;
+  const baseHp = kind === 'boss' ? 6 + state.wave : kind === 'cloud' ? 2 : 1;
+  const x = 32 + ((id * 97) % (GAME_WIDTH - 64));
+  const speedBoost = Math.min(95, state.wave * 8);
+  const vy = (kind === 'boss' ? 48 : kind === 'cloud' ? 76 : 96) + speedBoost;
+  const vx = kind === 'cloud' ? (id % 2 === 0 ? 36 : -36) : 0;
+
+  return {
+    id,
+    x,
+    y: -radius,
+    vx,
+    vy,
+    radius,
+    hp: baseHp,
+    maxHp: baseHp,
+    kind,
+    label: kind === 'boss' ? '대형 마감' : STRESS_LABELS[id % STRESS_LABELS.length] ?? '스트레스',
+    points: kind === 'boss' ? 350 : kind === 'cloud' ? 140 : 100
+  };
+}
+
+export function stepShooterState(state: ShooterState, input: StepInput): StepEvents {
+  const events: StepEvents = {
+    shotFired: false,
+    enemyHit: false,
+    enemyDefeated: false,
+    feverActivated: false,
+    powerUpCollected: false,
+    playerDamaged: false
+  };
+
+  if (state.gameOver) return events;
+
+  const dt = Math.min(0.05, Math.max(0, input.dt));
+
+  // Timers
+  state.fireCooldown = Math.max(0, state.fireCooldown - dt);
+  state.feverTimer = Math.max(0, state.feverTimer - dt);
+  state.multiShotTimer = Math.max(0, state.multiShotTimer - dt);
+  state.invincibleTimer = Math.max(0, state.invincibleTimer - dt);
+  state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+
+  // Move player
+  const speed = 290;
+  if (typeof input.pointerX === 'number' && typeof input.pointerY === 'number') {
+    state.playerX += (input.pointerX - state.playerX) * Math.min(1, dt * 14);
+    state.playerY += (input.pointerY - state.playerY) * Math.min(1, dt * 14);
+  } else {
+    state.playerX += input.moveX * speed * dt;
+    state.playerY += input.moveY * speed * dt;
+  }
+  state.playerX = Math.max(24, Math.min(GAME_WIDTH - 24, state.playerX));
+  state.playerY = Math.max(40, Math.min(GAME_HEIGHT - 28, state.playerY));
+
+  const isFever = state.feverTimer > 0;
+
+  // Shooting
+  if (input.firing && state.fireCooldown <= 0) {
+    events.shotFired = true;
+    state.fireCooldown = isFever ? 0.09 : 0.16;
+    const isMulti = isFever || state.multiShotTimer > 0;
+    state.bullets.push({
+      x: state.playerX,
+      y: state.playerY - 18,
+      vx: 0,
+      vy: -470,
+      color: isFever ? '#FFE082' : '#FF85A9'
+    });
+    if (isMulti) {
+      state.bullets.push(
+        { x: state.playerX - 10, y: state.playerY - 12, vx: -85, vy: -450, color: '#9BE3C8' },
+        { x: state.playerX + 10, y: state.playerY - 12, vx: 85, vy: -450, color: '#C9B6F2' }
+      );
+    }
+  }
+
+  // Spawn enemies
+  state.spawnTimer -= dt;
+  if (state.spawnTimer <= 0) {
+    state.enemies.push(spawnEnemyForWave(state));
+    state.spawnTimer = Math.max(0.32, 1.05 - state.wave * 0.07);
+  }
+
+  // Update bullets
+  for (const b of state.bullets) {
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+  }
+  state.bullets = state.bullets.filter(
+    (b) => b.y > -20 && b.y < GAME_HEIGHT + 20 && b.x > -20 && b.x < GAME_WIDTH + 20
+  );
+
+  // Update enemies & collisions
+  const survivingEnemies: Enemy[] = [];
+  for (const enemy of state.enemies) {
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+    if (enemy.x < enemy.radius || enemy.x > GAME_WIDTH - enemy.radius) {
+      enemy.vx *= -1;
+      enemy.x = Math.max(enemy.radius, Math.min(GAME_WIDTH - enemy.radius, enemy.x));
+    }
+
+    // Bullet hits
+    for (let i = state.bullets.length - 1; i >= 0; i -= 1) {
+      const bullet = state.bullets[i];
+      if (!bullet) continue;
+      if (Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) <= enemy.radius + 7) {
+        state.bullets.splice(i, 1);
+        enemy.hp -= 1;
+        events.enemyHit = true;
+        if (enemy.hp <= 0) break;
+      }
+    }
+
+    if (enemy.hp <= 0) {
+      events.enemyDefeated = true;
+      state.combo += 1;
+      state.maxCombo = Math.max(state.maxCombo, state.combo);
+      state.enemiesDefeated += 1;
+      state.wave = 1 + Math.floor(state.enemiesDefeated / 12);
+      state.score += computeHitScore(enemy.points, state.combo, isFever);
+      state.shakeTimer = Math.max(state.shakeTimer, enemy.kind === 'boss' ? 0.25 : 0.08);
+
+      if (!isFever) {
+        state.feverGauge = Math.min(100, state.feverGauge + (enemy.kind === 'boss' ? 35 : 14));
+        if (state.feverGauge >= 100) {
+          state.feverGauge = 0;
+          state.feverTimer = 6;
+          events.feverActivated = true;
+        }
+      }
+
+      // Burst particles
+      for (let p = 0; p < 6; p += 1) {
+        const angle = (Math.PI * 2 * p) / 6;
+        state.particles.push({
+          x: enemy.x,
+          y: enemy.y,
+          vx: Math.cos(angle) * 90,
+          vy: Math.sin(angle) * 90,
+          color: p % 2 === 0 ? '#FF9EBB' : '#FFE59E',
+          life: 0.45
+        });
+      }
+
+      // Drop power-up occasionally
+      if (enemy.id % 5 === 0) {
+        const kinds: PowerUpKind[] = ['multishot', 'fever', 'heal'];
+        state.powerUps.push({
+          x: enemy.x,
+          y: enemy.y,
+          vy: 110,
+          kind: kinds[enemy.id % kinds.length] ?? 'multishot'
+        });
+      }
+      continue;
+    }
+
+    // Player collision
+    if (
+      state.invincibleTimer <= 0 &&
+      Math.hypot(enemy.x - state.playerX, enemy.y - state.playerY) <= enemy.radius + 14
+    ) {
+      state.hp = Math.max(0, state.hp - 1);
+      state.combo = 0;
+      state.invincibleTimer = 1.1;
+      state.shakeTimer = 0.28;
+      events.playerDamaged = true;
+      if (state.hp <= 0) {
+        state.gameOver = true;
+      }
+      continue;
+    }
+
+    if (enemy.y < GAME_HEIGHT + enemy.radius + 10) {
+      survivingEnemies.push(enemy);
+    } else {
+      state.combo = 0;
+    }
+  }
+  state.enemies = survivingEnemies;
+
+  // Update power-ups
+  const nextPowerUps: PowerUp[] = [];
+  for (const pu of state.powerUps) {
+    pu.y += pu.vy * dt;
+    if (Math.hypot(pu.x - state.playerX, pu.y - state.playerY) <= 24) {
+      events.powerUpCollected = true;
+      if (pu.kind === 'multishot') {
+        state.multiShotTimer = 8;
+      } else if (pu.kind === 'fever') {
+        state.feverTimer = 6;
+        events.feverActivated = true;
+      } else if (pu.kind === 'heal') {
+        state.hp = Math.min(state.maxHp, state.hp + 1);
+      }
+      continue;
+    }
+    if (pu.y < GAME_HEIGHT + 20) nextPowerUps.push(pu);
+  }
+  state.powerUps = nextPowerUps;
+
+  // Update particles
+  for (const pt of state.particles) {
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.life -= dt;
+  }
+  state.particles = state.particles.filter((pt) => pt.life > 0);
+
+  return events;
+}

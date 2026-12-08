@@ -1,23 +1,52 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Palette, Sparkles, Compass } from 'lucide-react';
+import { Palette, Sparkles, Compass, Send, Users } from 'lucide-react';
 import { MetaverseCanvas } from './components/three/MetaverseCanvas';
 import type { AvatarProfile } from './components/three/PastelAvatar';
 import { SpaceModal } from './components/hud/SpaceModal';
 import { AvatarCustomizerModal } from './components/hud/AvatarCustomizerModal';
 import { ZONES, type ZoneConfig } from './world/zones';
+import {
+  apiRequest,
+  getStoredAvatarProfile,
+  getUserId,
+  saveStoredAvatarProfile
+} from './lib/api';
+import { useTownMultiplayer } from './lib/useTownMultiplayer';
 
 export function App() {
-  const [profile, setProfile] = useState<AvatarProfile>({
-    nickname: '멜로우',
-    color: '#FF9EBB',
-    accessory: 'ribbon',
-    statusBadge: '🌸 산책 중'
-  });
+  const [profile, setProfile] = useState<AvatarProfile>(() => getStoredAvatarProfile());
+  const multiplayer = useTownMultiplayer(profile);
 
   const [nearZone, setNearZone] = useState<ZoneConfig | null>(null);
   const [openZone, setOpenZone] = useState<ZoneConfig | null>(null);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [targetOverride, setTargetOverride] = useState<[number, number] | null>(null);
+  const [quickChat, setQuickChat] = useState('');
+
+  const updateStatusBadge = useCallback((badge: string) => {
+    setProfile((prev) => {
+      if (prev.statusBadge === badge) return prev;
+      const next = { ...prev, statusBadge: badge };
+      saveStoredAvatarProfile(next);
+      return next;
+    });
+  }, []);
+
+  const handleSaveAvatar = useCallback((next: AvatarProfile) => {
+    setProfile(next);
+    saveStoredAvatarProfile(next);
+    void apiRequest('/api/profile', {
+      method: 'POST',
+      body: JSON.stringify({
+        userId: getUserId(),
+        nickname: next.nickname,
+        avatarColor: next.color,
+        accessory: next.accessory
+      })
+    }).catch(() => {
+      // Offline mode keeps localStorage profile
+    });
+  }, []);
 
   const clearTargetOverride = useCallback(() => {
     setTargetOverride(null);
@@ -25,6 +54,13 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (e.code === 'Escape') {
+          (e.target as HTMLElement).blur();
+        }
+        return;
+      }
       if (e.code === 'KeyE' && nearZone && !openZone && !isAvatarModalOpen) {
         setOpenZone(nearZone);
       } else if (e.code === 'Escape') {
@@ -41,6 +77,13 @@ export function App() {
       {/* 3D Pastel Metaverse World */}
       <MetaverseCanvas
         profile={profile}
+        selfId={multiplayer.selfId}
+        remotePlayers={multiplayer.remotePlayers}
+        bubbles={multiplayer.bubbles}
+        emojis={multiplayer.emojis}
+        drink={multiplayer.drink}
+        voiceActive={multiplayer.micOn}
+        onMoveSync={multiplayer.sendMove}
         targetOverride={targetOverride}
         onClearTargetOverride={clearTargetOverride}
         nearZone={nearZone}
@@ -55,7 +98,11 @@ export function App() {
           <Sparkles className="h-5 w-5 text-[#FF85A9]" />
           <div>
             <h1 className="text-sm font-extrabold tracking-tight text-[#4A3B32]">MellowTown</h1>
-            <p className="text-[11px] font-medium text-[#8C7468]">나만의 파스텔 힐링 메타버스</p>
+            <p className="text-[11px] font-medium text-[#8C7468]">
+              {multiplayer.connected
+                ? `실시간 광장 · ${multiplayer.remotePlayers.length + 1}명 접속`
+                : '나만의 파스텔 힐링 메타버스'}
+            </p>
           </div>
         </div>
 
@@ -109,14 +156,69 @@ export function App() {
         </div>
       </div>
 
-      {/* Space Feature Preview Modal */}
-      {openZone && <SpaceModal zone={openZone} onClose={() => setOpenZone(null)} />}
+      {/* Floating Quick Plaza Chat & Emoji Bar */}
+      {!openZone && !isAvatarModalOpen && (
+        <div className="pointer-events-auto fixed bottom-5 left-4 z-20 hidden w-72 flex-col gap-1.5 rounded-3xl border border-white/90 bg-white/85 p-3 shadow-md backdrop-blur-md md:flex">
+          <div className="flex items-center justify-between text-[11px] font-bold text-[#7A655B]">
+            <span className="inline-flex items-center gap-1">
+              <Users className="h-3.5 w-3.5 text-[#FF85A9]" /> 광장 빠른 수다
+            </span>
+            <div className="flex gap-1">
+              {['❤️', '✨', '👏', '💃'].map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => multiplayer.sendEmoji(em)}
+                  className="cursor-pointer rounded-full px-1 transition hover:scale-125"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!quickChat.trim()) return;
+              multiplayer.sendChat(quickChat);
+              setQuickChat('');
+            }}
+            className="flex gap-1.5"
+          >
+            <input
+              type="text"
+              value={quickChat}
+              onChange={(e) => setQuickChat(e.target.value)}
+              placeholder="말풍선 띄우기..."
+              className="min-w-0 flex-1 rounded-2xl border border-[#F3E2D8] bg-[#FFFDF9] px-3 py-1.5 text-xs text-[#4A3B32] outline-none focus:border-[#FF9EBB]"
+            />
+            <button
+              type="submit"
+              aria-label="보내기"
+              className="cursor-pointer rounded-2xl bg-[#FF9EBB] px-2.5 text-white hover:bg-[#FF85A9]"
+            >
+              <Send className="h-3.5 w-3.5" />
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Space Feature Modal */}
+      {openZone && (
+        <SpaceModal
+          zone={openZone}
+          nickname={profile.nickname}
+          multiplayer={multiplayer}
+          onStatusChange={updateStatusBadge}
+          onClose={() => setOpenZone(null)}
+        />
+      )}
 
       {/* Avatar Customizer Modal */}
       {isAvatarModalOpen && (
         <AvatarCustomizerModal
           profile={profile}
-          onSave={(next) => setProfile(next)}
+          onSave={handleSaveAvatar}
           onClose={() => setIsAvatarModalOpen(false)}
         />
       )}
