@@ -23,6 +23,10 @@ interface MetaverseCanvasProps {
   voiceActive: boolean;
   joystickRef: React.MutableRefObject<{ x: number; y: number }>;
   cameraMode: CameraMode;
+  oxQuestion?: string;
+  sharedVideoId?: string;
+  onOpenSharedScreen?: () => void;
+  onOxPadSelect?: (choice: 'O' | 'X') => void;
   onMoveSync: (x: number, z: number, rotationY: number) => void;
   targetOverride: [number, number] | null;
   onClearTargetOverride: () => void;
@@ -95,6 +99,10 @@ function WorldScene({
   voiceActive,
   joystickRef,
   cameraMode,
+  oxQuestion,
+  sharedVideoId,
+  onOpenSharedScreen,
+  onOxPadSelect,
   onMoveSync,
   targetOverride,
   onClearTargetOverride,
@@ -110,7 +118,7 @@ function WorldScene({
   const isMovingRef = useRef(false);
   const rippleRef = useRef<Mesh>(null);
 
-  const posRef = useRef<[number, number, number]>([0, 0, 5.2]);
+  const posRef = useRef<[number, number, number]>([0, 0, 3.2]);
   const rotRef = useRef(Math.PI);
   const clickTargetRef = useRef<[number, number] | null>(null);
   const lastZoneIdRef = useRef<string | null>(null);
@@ -132,15 +140,15 @@ function WorldScene({
       overviewAppliedRef.current = true;
       const aspect = size.width / Math.max(1, size.height);
       // Pull camera farther back on narrow portrait screens so the full floating island fits
-      const distScale = aspect < 0.9 ? 1.88 : 1.05;
-      controls.target.set(0, -1.5, 0);
-      camera.position.set(0, 27 * distScale, 40 * distScale);
+      const distScale = aspect < 0.9 ? 1.75 : 1.0;
+      controls.target.set(0, -0.5, 0);
+      camera.position.set(0, 18 * distScale, 25 * distScale);
       controls.update();
     } else if (cameraMode === 'follow' && overviewAppliedRef.current) {
       overviewAppliedRef.current = false;
       const [ax, , az] = posRef.current;
-      controls.target.set(ax, 1.1, az);
-      camera.position.set(ax, 9.5, az + 12.5);
+      controls.target.set(ax, 1.0, az);
+      camera.position.set(ax, 6.8, az + 9.8);
       controls.update();
     }
   }, [camera, cameraMode, size.height, size.width]);
@@ -278,17 +286,22 @@ function WorldScene({
         enableZoom
         enableRotate
         enablePan
-        minDistance={5.5}
-        maxDistance={110}
+        minDistance={4.5}
+        maxDistance={85}
         minPolarAngle={0.2}
         maxPolarAngle={Math.PI * 0.54}
-        target={[0, 1.1, 5.2]}
+        target={[0, 1.0, 3.2]}
       />
 
       <FloatingSpaceIsland
         onGroundClick={(x, z) => {
           clickTargetRef.current = resolveWorldMovement(x, z);
         }}
+        oxQuestion={oxQuestion}
+        sharedVideoId={sharedVideoId}
+        onOpenSharedScreen={onOpenSharedScreen}
+        onOxPadSelect={onOxPadSelect}
+        hideLabels={isModalOpen}
       />
 
       {/* Tap / Click Destination Ripple */}
@@ -309,7 +322,7 @@ function WorldScene({
       <PastelAvatar
         ref={avatarRef}
         profile={profile}
-        position={[0, 0, 5.2]}
+        position={[0, 0, 3.2]}
         rotationY={Math.PI}
         isMovingRef={isMovingRef}
         speechBubble={bubbles[selfId]}
@@ -362,7 +375,7 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
       shadows
       dpr={[1, 2]}
       gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
-      camera={{ position: [0, 8.5, 16.5], fov: 46 }}
+      camera={{ position: [0, 6.8, 12.6], fov: 46 }}
       className="h-full w-full touch-none"
     >
       <WorldScene {...props} keysPressed={keysPressed} />

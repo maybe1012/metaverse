@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Client, type Room } from 'colyseus.js';
 import type { AccessoryType, AvatarProfile } from '../components/three/PastelAvatar';
+import { computeProximityVolume } from '../world/movementMath';
 import { WS_URL } from './api';
 
 export interface RemotePlayer {
@@ -10,6 +11,7 @@ export interface RemotePlayer {
   accessory: AccessoryType;
   statusBadge: string;
   drink: string;
+  oxVote: string;
   voiceActive: boolean;
   x: number;
   z: number;
@@ -33,12 +35,29 @@ export interface KaraokeQueueItem {
   keyOffset: number;
 }
 
+export interface DoodleStroke {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+}
+
+export interface DiceRollEvent {
+  sessionId: string;
+  nickname: string;
+  value: number;
+  timestamp: number;
+}
+
 interface RawTownState {
   players?: {
     forEach: (cb: (val: RemotePlayer, key: string) => void) => void;
   };
   karaokeCurrent?: KaraokeQueueItem;
   karaokeQueue?: Iterable<KaraokeQueueItem>;
+  oxQuestion?: string;
+  sharedVideoId?: string;
 }
 
 function resolveRoomCode(): string {
@@ -52,12 +71,32 @@ function resolveRoomCode(): string {
   return 'mellow-plaza';
 }
 
+export function extractYoutubeIdClient(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.replace(/^www\./, '');
+    let id = '';
+    if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0] ?? '';
+    else if (host === 'youtube.com' || host === 'm.youtube.com') {
+      id = u.searchParams.get('v') ?? (u.pathname.split('/')[2] ?? '');
+    }
+    return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function useTownMultiplayer(profile: AvatarProfile) {
   const roomCode = useMemo(() => resolveRoomCode(), []);
   const roomRef = useRef<Room<RawTownState> | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRefs = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const remotePlayersRef = useRef<RemotePlayer[]>([]);
+  const localPosRef = useRef<{ x: number; z: number }>({ x: 0, z: 3.2 });
   const lastMoveSentRef = useRef(0);
 
   const [connected, setConnected] = useState(false);
@@ -71,6 +110,21 @@ export function useTownMultiplayer(profile: AvatarProfile) {
   const [drink, setDrinkState] = useState('');
   const [karaokeCurrent, setKaraokeCurrent] = useState<KaraokeQueueItem | null>(null);
   const [karaokeQueue, setKaraokeQueue] = useState<KaraokeQueueItem[]>([]);
+  const [oxQuestion, setOxQuestion] = useState('');
+  const [selfOxVote, setSelfOxVote] = useState<'' | 'O' | 'X'>('');
+  const [sharedVideoId, setSharedVideoId] = useState('');
+  const [lastDiceRoll, setLastDiceRoll] = useState<DiceRollEvent | null>(null);
+  const [doodleStrokes, setDoodleStrokes] = useState<DoodleStroke[]>([]);
+
+  const updateProximityAudioVolumes = useCallback(() => {
+    const { x, z } = localPosRef.current;
+    for (const remote of remotePlayersRef.current) {
+      const audioEl = remoteAudioRefs.current.get(remote.id);
+      if (audioEl) {
+        audioEl.volume = computeProximityVolume(x, z, remote.x, remote.z);
+      }
+    }
+  }, []);
 
   const showBubble = useCallback((sessionId: string, text: string) => {
     setBubbles((prev) => ({ ...prev, [sessionId]: text }));
@@ -143,12 +197,13 @@ export function useTownMultiplayer(profile: AvatarProfile) {
           remoteAudioRefs.current.set(targetId, audio);
         }
         audio.srcObject = stream;
+        updateProximityAudioVolumes();
       };
 
       peersRef.current.set(targetId, pc);
       return pc;
     },
-    []
+    [updateProximityAudioVolumes]
   );
 
   useEffect(() => {
@@ -175,7 +230,9 @@ export function useTownMultiplayer(profile: AvatarProfile) {
         const syncState = (state: RawTownState) => {
           const others: RemotePlayer[] = [];
           state.players?.forEach((p, key) => {
-            if (key !== room.sessionId) {
+            if (key === room.sessionId) {
+              setSelfOxVote((p.oxVote as '' | 'O' | 'X') || '');
+            } else {
               others.push({
                 id: key,
                 nickname: p.nickname,
@@ -183,6 +240,7 @@ export function useTownMultiplayer(profile: AvatarProfile) {
                 accessory: (p.accessory as AccessoryType) || 'ribbon',
                 statusBadge: p.statusBadge,
                 drink: p.drink,
+                oxVote: p.oxVote || '',
                 voiceActive: Boolean(p.voiceActive),
                 x: p.x,
                 z: p.z,
@@ -190,7 +248,12 @@ export function useTownMultiplayer(profile: AvatarProfile) {
               });
             }
           });
+          remotePlayersRef.current = others;
           setRemotePlayers(others);
+          updateProximityAudioVolumes();
+
+          setOxQuestion(state.oxQuestion || '');
+          setSharedVideoId(state.sharedVideoId || '');
 
           if (state.karaokeCurrent && state.karaokeCurrent.id) {
             setKaraokeCurrent({ ...state.karaokeCurrent });
@@ -214,6 +277,19 @@ export function useTownMultiplayer(profile: AvatarProfile) {
 
         room.onMessage('emoji', (payload: { sessionId: string; emoji: string }) => {
           showEmoji(payload.sessionId, payload.emoji);
+        });
+
+        room.onMessage('dice', (payload: DiceRollEvent) => {
+          setLastDiceRoll(payload);
+          showBubble(payload.sessionId, `🎲 주사위 ${payload.value}!`);
+        });
+
+        room.onMessage('doodle_stroke', (stroke: DoodleStroke) => {
+          setDoodleStrokes((prev) => [...prev.slice(-800), stroke]);
+        });
+
+        room.onMessage('doodle_clear', () => {
+          setDoodleStrokes([]);
         });
 
         room.onMessage(
@@ -290,7 +366,6 @@ export function useTownMultiplayer(profile: AvatarProfile) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCode]);
 
-  // Sync profile edits & status badge changes to room
   useEffect(() => {
     roomRef.current?.send('profile', {
       nickname: profile.nickname,
@@ -305,12 +380,17 @@ export function useTownMultiplayer(profile: AvatarProfile) {
     }
   }, [profile.statusBadge]);
 
-  const sendMove = useCallback((x: number, z: number, rotationY: number) => {
-    const now = performance.now();
-    if (now - lastMoveSentRef.current < 55) return;
-    lastMoveSentRef.current = now;
-    roomRef.current?.send('move', { x, z, rotationY });
-  }, []);
+  const sendMove = useCallback(
+    (x: number, z: number, rotationY: number) => {
+      localPosRef.current = { x, z };
+      updateProximityAudioVolumes();
+      const now = performance.now();
+      if (now - lastMoveSentRef.current < 55) return;
+      lastMoveSentRef.current = now;
+      roomRef.current?.send('move', { x, z, rotationY });
+    },
+    [updateProximityAudioVolumes]
+  );
 
   const sendChat = useCallback(
     (text: string) => {
@@ -387,6 +467,76 @@ export function useTownMultiplayer(profile: AvatarProfile) {
     }
   }, [cleanupPeer, createPeerConnection, micOn, remotePlayers]);
 
+  const rollDice = useCallback(() => {
+    if (roomRef.current && connected) {
+      roomRef.current.send('roll_dice', null);
+    } else {
+      const value = Math.floor(Math.random() * 6) + 1;
+      const ev: DiceRollEvent = {
+        sessionId: selfId,
+        nickname: profile.nickname,
+        value,
+        timestamp: Date.now()
+      };
+      setLastDiceRoll(ev);
+      showBubble(selfId, `🎲 주사위 ${value}!`);
+    }
+  }, [connected, profile.nickname, selfId, showBubble]);
+
+  const startOxQuiz = useCallback(
+    (question: string) => {
+      if (roomRef.current && connected) {
+        roomRef.current.send('ox_start', question);
+      } else {
+        setOxQuestion(question.trim());
+        setSelfOxVote('');
+      }
+    },
+    [connected]
+  );
+
+  const voteOx = useCallback(
+    (choice: 'O' | 'X') => {
+      setSelfOxVote(choice);
+      showBubble(selfId, choice === 'O' ? '⭕ O 선택!' : '❌ X 선택!');
+      if (roomRef.current && connected) {
+        roomRef.current.send('ox_vote', choice);
+      }
+    },
+    [connected, selfId, showBubble]
+  );
+
+  const sendDoodleStroke = useCallback(
+    (stroke: DoodleStroke) => {
+      if (roomRef.current && connected) {
+        roomRef.current.send('doodle_stroke', stroke);
+      } else {
+        setDoodleStrokes((prev) => [...prev.slice(-800), stroke]);
+      }
+    },
+    [connected]
+  );
+
+  const clearDoodleBoard = useCallback(() => {
+    if (roomRef.current && connected) {
+      roomRef.current.send('doodle_clear', null);
+    } else {
+      setDoodleStrokes([]);
+    }
+  }, [connected]);
+
+  const setSharedVideo = useCallback(
+    (rawUrlOrId: string) => {
+      const id = rawUrlOrId.trim() === '' ? '' : (extractYoutubeIdClient(rawUrlOrId) ?? '');
+      if (roomRef.current && connected) {
+        roomRef.current.send('shared_screen', id);
+      } else {
+        setSharedVideoId(id);
+      }
+    },
+    [connected]
+  );
+
   const addKaraokeSong = useCallback(
     (song: { title: string; artist: string; youtubeUrl: string; keyOffset: number }) => {
       if (roomRef.current && connected) {
@@ -446,11 +596,22 @@ export function useTownMultiplayer(profile: AvatarProfile) {
     drink,
     karaokeCurrent,
     karaokeQueue,
+    oxQuestion,
+    selfOxVote,
+    sharedVideoId,
+    lastDiceRoll,
+    doodleStrokes,
     sendMove,
     sendChat,
     sendEmoji,
     sendDrink,
     toggleMic,
+    rollDice,
+    startOxQuiz,
+    voteOx,
+    sendDoodleStroke,
+    clearDoodleBoard,
+    setSharedVideo,
     addKaraokeSong,
     removeKaraokeSong,
     nextKaraokeSong

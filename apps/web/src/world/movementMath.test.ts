@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cameraRelativeMovement,
   clampJoystickVector,
+  computeProximityVolume,
   lerpAngle
 } from './movementMath';
 
@@ -28,5 +29,12 @@ describe('movementMath', () => {
     const rotated = cameraRelativeMovement(0, -1, Math.PI / 2);
     expect(rotated.wx).toBeCloseTo(-1);
     expect(rotated.wz).toBeCloseTo(0);
+  });
+
+  it('attenuates proximity voice volume by distance between avatars', () => {
+    expect(computeProximityVolume(0, 0, 1, 1, 2.5, 11)).toBe(1);
+    expect(computeProximityVolume(0, 0, 15, 0, 2.5, 11)).toBe(0);
+    const mid = computeProximityVolume(0, 0, 6.75, 0, 2.5, 11);
+    expect(mid).toBeCloseTo(0.5, 1);
   });
 });

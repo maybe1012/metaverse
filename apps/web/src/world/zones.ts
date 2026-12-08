@@ -15,8 +15,9 @@ export interface ZoneConfig {
   issueRef: string;
 }
 
-export const WORLD_LIMIT = 22;
+export const WORLD_LIMIT = 14;
 
+// Compact cozy rooftop courtyard so 1-5 friends feel warm and connected in one view
 export const ZONES: ZoneConfig[] = [
   {
     id: 'study',
@@ -25,9 +26,9 @@ export const ZONES: ZoneConfig[] = [
     emoji: '📚',
     accentColor: '#66C7A3',
     pastelBg: '#E7F9F1',
-    position: [-10, 0, -9],
-    interactionPoint: [-8.2, -5.8],
-    interactRadius: 3.4,
+    position: [-7.4, 0, -5.2],
+    interactionPoint: [-5.5, -3.0],
+    interactRadius: 2.7,
     statusBadge: '📚 열공 중',
     plannedFeatures: [
       '스톱워치 & 뽀모도로(25분/5분) 집중 타이머',
@@ -43,9 +44,9 @@ export const ZONES: ZoneConfig[] = [
     emoji: '🎬',
     accentColor: '#FF8FAB',
     pastelBg: '#FFEAF1',
-    position: [10, 0, -9],
-    interactionPoint: [8.2, -5.8],
-    interactRadius: 3.4,
+    position: [7.4, 0, -5.2],
+    interactionPoint: [5.5, -3.0],
+    interactRadius: 2.7,
     statusBadge: '🍿 영화 탐색 중',
     plannedFeatures: [
       'TMDB API 영화 검색 · 포스터 · 예고편 보기',
@@ -61,9 +62,9 @@ export const ZONES: ZoneConfig[] = [
     emoji: '🎮',
     accentColor: '#F59E7A',
     pastelBg: '#FFF0E6',
-    position: [-12, 0, 5],
-    interactionPoint: [-8.8, 5],
-    interactRadius: 3.4,
+    position: [-8.2, 0, 2.8],
+    interactionPoint: [-5.5, 2.8],
+    interactRadius: 2.7,
     statusBadge: '🎮 슈팅 중',
     plannedFeatures: [
       '60fps 파스텔 아케이드 슈팅 게임 & 파워업',
@@ -79,14 +80,14 @@ export const ZONES: ZoneConfig[] = [
     emoji: '☕',
     accentColor: '#F48FB1',
     pastelBg: '#FFF0F5',
-    position: [0, 0, -13],
-    interactionPoint: [0, -9.2],
-    interactRadius: 3.6,
+    position: [0, 0, -8.4],
+    interactionPoint: [0, -5.5],
+    interactRadius: 2.9,
     statusBadge: '☕ 수다 중',
     plannedFeatures: [
       '초대 링크 공유 & Colyseus 실시간 아바타 동기화',
       '머리 위 말풍선 텍스트 채팅 & 감정 이모지',
-      'WebRTC 테이블 음성 채팅 & 음료 들기 모션'
+      'WebRTC 근접 음성 채팅 & 음료 들기 모션'
     ],
     issueRef: 'Issue #4'
   },
@@ -97,9 +98,9 @@ export const ZONES: ZoneConfig[] = [
     emoji: '🎤',
     accentColor: '#A98DF0',
     pastelBg: '#F2ECFF',
-    position: [12, 0, 5],
-    interactionPoint: [8.8, 5],
-    interactRadius: 3.4,
+    position: [8.2, 0, 2.8],
+    interactionPoint: [5.5, 2.8],
+    interactRadius: 2.7,
     statusBadge: '🎤 열창 중',
     plannedFeatures: [
       '친구와 실시간 공유하는 예약 곡 큐(Queue)',
@@ -117,19 +118,18 @@ export function clampWorldPosition(x: number, z: number, limit = WORLD_LIMIT): [
   ];
 }
 
-const FOUNTAIN_RADIUS = 2.65;
-const BUILDING_HALF_W = 2.75;
-const BUILDING_HALF_D = 2.45;
-export const ISLAND_WALK_RADIUS = 19.6;
+const FOUNTAIN_RADIUS = 1.65;
+const BUILDING_HALF_W = 2.35;
+const BUILDING_HALF_D = 2.05;
+export const ISLAND_WALK_RADIUS = 11.6;
 
 /**
- * Clamps coordinates inside the circular floating island bounds and resolves collisions
- * against the central fountain and the 5 building footprints.
+ * Clamps coordinates inside the compact rooftop island bounds and resolves collisions
+ * against the central lounge feature and the 5 building footprints.
  */
 export function resolveWorldMovement(x: number, z: number): [number, number] {
   let [nx, nz] = clampWorldPosition(x, z);
 
-  // Keep inside circular floating island edge
   const edgeDist = Math.hypot(nx, nz);
   if (edgeDist > ISLAND_WALK_RADIUS) {
     const scale = ISLAND_WALK_RADIUS / edgeDist;
@@ -137,7 +137,6 @@ export function resolveWorldMovement(x: number, z: number): [number, number] {
     nz *= scale;
   }
 
-  // Push out from central fountain circle
   const fDist = Math.hypot(nx, nz);
   if (fDist < FOUNTAIN_RADIUS) {
     if (fDist < 0.001) {
@@ -149,7 +148,6 @@ export function resolveWorldMovement(x: number, z: number): [number, number] {
     }
   }
 
-  // Push out from each building AABB
   for (const zone of ZONES) {
     const bx = zone.position[0];
     const bz = zone.position[2];

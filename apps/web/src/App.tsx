@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Dices,
   Eye,
+  Gamepad2,
   MessageCircle,
+  Mic,
+  MicOff,
   Palette,
   Send,
   Share2,
   Sparkles,
+  Tv,
   UserCheck,
   X
 } from 'lucide-react';
@@ -15,6 +20,10 @@ import type { AvatarProfile } from './components/three/PastelAvatar';
 import { SpaceModal } from './components/hud/SpaceModal';
 import { AvatarCustomizerModal } from './components/hud/AvatarCustomizerModal';
 import { VirtualJoystick } from './components/hud/VirtualJoystick';
+import {
+  PlazaActivitiesModal,
+  type ActivityTab
+} from './components/hud/PlazaActivitiesModal';
 import { ZONES, type ZoneConfig } from './world/zones';
 import {
   apiRequest,
@@ -31,6 +40,8 @@ export function App() {
   const [nearZone, setNearZone] = useState<ZoneConfig | null>(null);
   const [openZone, setOpenZone] = useState<ZoneConfig | null>(null);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
+  const [activityModalTab, setActivityModalTab] = useState<ActivityTab | null>(null);
+  const [isPlayMenuOpen, setIsPlayMenuOpen] = useState(false);
   const [targetOverride, setTargetOverride] = useState<[number, number] | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>('follow');
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -38,6 +49,7 @@ export function App() {
   const [copiedToast, setCopiedToast] = useState(false);
 
   const joystickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isAnyModalOpen = Boolean(openZone || isAvatarModalOpen || activityModalTab);
 
   const updateStatusBadge = useCallback((badge: string) => {
     setProfile((prev) => {
@@ -88,21 +100,23 @@ export function App() {
         }
         return;
       }
-      if (e.code === 'KeyE' && nearZone && !openZone && !isAvatarModalOpen) {
+      if (e.code === 'KeyE' && nearZone && !isAnyModalOpen) {
         setOpenZone(nearZone);
       } else if (e.code === 'Escape') {
         setOpenZone(null);
         setIsAvatarModalOpen(false);
+        setActivityModalTab(null);
         setIsChatOpen(false);
+        setIsPlayMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nearZone, openZone, isAvatarModalOpen]);
+  }, [nearZone, isAnyModalOpen]);
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-[#130D2E]">
-      {/* 3D Cosmic Floating Island Metaverse */}
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#0B1026]">
+      {/* Compact Cozy Real Modern City Sky-Island */}
       <MetaverseCanvas
         profile={profile}
         selfId={multiplayer.selfId}
@@ -113,46 +127,73 @@ export function App() {
         voiceActive={multiplayer.micOn}
         joystickRef={joystickRef}
         cameraMode={cameraMode}
+        oxQuestion={multiplayer.oxQuestion}
+        sharedVideoId={multiplayer.sharedVideoId}
+        onOpenSharedScreen={() => setActivityModalTab('screen')}
+        onOxPadSelect={(choice) => {
+          multiplayer.voteOx(choice);
+          setActivityModalTab('ox');
+        }}
         onMoveSync={multiplayer.sendMove}
         targetOverride={targetOverride}
         onClearTargetOverride={clearTargetOverride}
         nearZone={nearZone}
         onNearZoneChange={setNearZone}
         onOpenZone={setOpenZone}
-        isModalOpen={Boolean(openZone || isAvatarModalOpen)}
+        isModalOpen={isAnyModalOpen}
       />
 
       {/* Clean Minimal Top HUD */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 p-3 sm:p-4">
-        <div className="flex items-center justify-between gap-2">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 p-2.5 sm:p-4">
+        <div className="flex items-center justify-between gap-1.5">
           {/* Brand + Live Dot */}
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-3 py-1.5 text-white shadow-lg backdrop-blur-md">
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-1.5 text-white shadow-lg backdrop-blur-md sm:px-3">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-            <span className="text-xs font-bold tracking-tight sm:text-sm">MellowTown</span>
-            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-slate-200">
+            <span className="text-[11px] font-bold tracking-tight sm:text-sm">MellowTown</span>
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 sm:px-2">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               {multiplayer.connected ? `${multiplayer.remotePlayers.length + 1}명` : '1명'}
             </span>
           </div>
 
-          {/* Right Controls: Camera View Toggle, Share, Avatar */}
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+          {/* Right Controls: Proximity Mic, View Toggle, Share, Profile */}
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              onClick={() => void multiplayer.toggleMic()}
+              aria-label="근접 음성 토글"
+              className={`flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[11px] font-semibold shadow-lg backdrop-blur-md transition sm:px-2.5 ${
+                multiplayer.micOn
+                  ? 'border-emerald-400/70 bg-emerald-500/90 text-white'
+                  : 'border-white/20 bg-slate-950/70 text-slate-200 hover:bg-slate-800/80'
+              }`}
+            >
+              {multiplayer.micOn ? (
+                <Mic className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <MicOff className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="hidden sm:inline">{multiplayer.micOn ? '근접음성 ON' : '음성'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() =>
                 setCameraMode((prev) => (prev === 'follow' ? 'overview' : 'follow'))
               }
-              className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800/80 sm:px-3"
+              className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800/80 sm:px-3"
             >
               {cameraMode === 'follow' ? (
                 <>
                   <Eye className="h-3.5 w-3.5 shrink-0 text-sky-300" />
-                  <span>전체뷰</span>
+                  <span className="hidden sm:inline">전체뷰</span>
+                  <span className="sm:hidden">전체</span>
                 </>
               ) : (
                 <>
                   <UserCheck className="h-3.5 w-3.5 shrink-0 text-rose-300" />
-                  <span>추적뷰</span>
+                  <span className="hidden sm:inline">추적뷰</span>
+                  <span className="sm:hidden">추적</span>
                 </>
               )}
             </button>
@@ -161,7 +202,7 @@ export function App() {
               type="button"
               onClick={() => void handleCopyShare()}
               aria-label="친구 초대"
-              className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800/80"
+              className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-slate-950/70 px-2 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800/80 sm:px-2.5"
             >
               <Share2 className="h-3.5 w-3.5 shrink-0 text-amber-300" />
               {copiedToast && <span>복사됨</span>}
@@ -202,10 +243,24 @@ export function App() {
             );
           })}
         </nav>
+
+        {/* Active OX Quiz Banner (when running) */}
+        {multiplayer.oxQuestion && !isAnyModalOpen && (
+          <div className="pointer-events-auto mx-auto flex items-center gap-2 rounded-full border border-emerald-400/40 bg-slate-950/80 px-3.5 py-1 text-[11px] font-semibold text-emerald-200 shadow-lg backdrop-blur-md">
+            <span>⭕❌ {multiplayer.oxQuestion}</span>
+            <button
+              type="button"
+              onClick={() => setActivityModalTab('ox')}
+              className="cursor-pointer rounded-full bg-emerald-500/80 px-2 py-0.5 text-[10px] font-bold text-white"
+            >
+              투표
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Bottom-Left: Compact Virtual Thumbstick */}
-      {!openZone && !isAvatarModalOpen && (
+      {!isAnyModalOpen && (
         <div className="pointer-events-none fixed bottom-4 left-4 z-30 flex flex-col items-start gap-1.5">
           <div className="pointer-events-auto">
             <VirtualJoystick
@@ -222,7 +277,7 @@ export function App() {
 
       {/* Bottom-Center: Floating Enter Zone Button */}
       <AnimatePresence>
-        {nearZone && !openZone && !isAvatarModalOpen && (
+        {nearZone && !isAnyModalOpen && (
           <motion.div
             initial={{ opacity: 0, y: 16, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -241,23 +296,73 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* Bottom-Right: Quick Emoji & Chat Drawer Toggle */}
-      {!openZone && !isAvatarModalOpen && (
+      {/* Bottom-Right: Activities (Screen/Dice/OX/Doodle) + Quick Chat */}
+      {!isAnyModalOpen && (
         <div className="pointer-events-none fixed right-4 bottom-4 z-30 flex flex-col items-end gap-2">
           <AnimatePresence>
+            {isPlayMenuOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 10, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.94 }}
+                className="pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-white/20 bg-slate-950/85 p-2 text-xs font-semibold text-white shadow-2xl backdrop-blur-md"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    multiplayer.rollDice();
+                    setIsPlayMenuOpen(false);
+                  }}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 hover:bg-white/10"
+                >
+                  <Dices className="h-4 w-4 text-amber-300" /> 주사위 굴리기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivityModalTab('screen');
+                    setIsPlayMenuOpen(false);
+                  }}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 hover:bg-white/10"
+                >
+                  <Tv className="h-4 w-4 text-sky-300" /> 공유 스크린 (유튜브)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivityModalTab('ox');
+                    setIsPlayMenuOpen(false);
+                  }}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 hover:bg-white/10"
+                >
+                  <span className="text-sm">⭕</span> OX 퀴즈
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivityModalTab('doodle');
+                    setIsPlayMenuOpen(false);
+                  }}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 hover:bg-white/10"
+                >
+                  <Palette className="h-4 w-4 text-rose-300" /> 같이 낙서하기
+                </button>
+              </motion.div>
+            )}
+
             {isChatOpen && (
               <motion.div
                 initial={{ opacity: 0, y: 12, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                className="pointer-events-auto w-72 rounded-3xl border border-white/30 bg-[#1F1736]/88 p-3 text-white shadow-2xl backdrop-blur-md"
+                className="pointer-events-auto w-72 rounded-3xl border border-white/25 bg-slate-950/88 p-3 text-white shadow-2xl backdrop-blur-md"
               >
                 <div className="flex items-center justify-between pb-2">
-                  <span className="text-xs font-extrabold text-[#FFE082]">빠른 수다 & 감정표현</span>
+                  <span className="text-xs font-bold text-amber-200">빠른 수다 & 감정표현</span>
                   <button
                     type="button"
                     onClick={() => setIsChatOpen(false)}
-                    className="cursor-pointer rounded-full p-1 text-[#D8CCF5] hover:bg-white/10"
+                    className="cursor-pointer rounded-full p-1 text-slate-300 hover:bg-white/10"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -288,12 +393,12 @@ export function App() {
                     value={quickChat}
                     onChange={(e) => setQuickChat(e.target.value)}
                     placeholder="말풍선 띄우기..."
-                    className="min-w-0 flex-1 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-xs text-white placeholder-[#CFC2EE] outline-none focus:border-[#FF9EBB]"
+                    className="min-w-0 flex-1 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-rose-300"
                   />
                   <button
                     type="submit"
                     aria-label="보내기"
-                    className="cursor-pointer rounded-2xl bg-[#FF9EBB] px-3 text-white hover:bg-[#FF85A9]"
+                    className="cursor-pointer rounded-2xl bg-rose-400 px-3 text-white hover:bg-rose-500"
                   >
                     <Send className="h-3.5 w-3.5" />
                   </button>
@@ -305,17 +410,24 @@ export function App() {
           <div className="pointer-events-auto flex items-center gap-2">
             <button
               type="button"
-              onClick={() => multiplayer.sendEmoji('❤️')}
-              aria-label="하트 표현"
-              className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-white/30 bg-[#1F1736]/75 text-xl shadow-xl backdrop-blur-md transition active:scale-90"
+              onClick={() => {
+                setIsPlayMenuOpen((prev) => !prev);
+                setIsChatOpen(false);
+              }}
+              aria-label="놀거리 열기"
+              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/80 px-3.5 text-xs font-bold text-white shadow-xl backdrop-blur-md transition hover:bg-slate-800 active:scale-95"
             >
-              ❤️
+              <Gamepad2 className="h-4 w-4 text-amber-300" />
+              <span>놀거리</span>
             </button>
             <button
               type="button"
-              onClick={() => setIsChatOpen((prev) => !prev)}
+              onClick={() => {
+                setIsChatOpen((prev) => !prev);
+                setIsPlayMenuOpen(false);
+              }}
               aria-label="수다 열기"
-              className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#FF9EBB] text-white shadow-xl transition hover:bg-[#FF85A9] active:scale-90"
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/60 bg-rose-400 text-white shadow-xl transition hover:bg-rose-500 active:scale-90"
             >
               <MessageCircle className="h-5 w-5" />
             </button>
@@ -331,6 +443,25 @@ export function App() {
           multiplayer={multiplayer}
           onStatusChange={updateStatusBadge}
           onClose={() => setOpenZone(null)}
+        />
+      )}
+
+      {/* Shared Plaza Activities Modal (Screen / OX / Doodle) */}
+      {activityModalTab && (
+        <PlazaActivitiesModal
+          initialTab={activityModalTab}
+          selfNickname={profile.nickname}
+          remotePlayers={multiplayer.remotePlayers}
+          sharedVideoId={multiplayer.sharedVideoId}
+          oxQuestion={multiplayer.oxQuestion}
+          selfOxVote={multiplayer.selfOxVote}
+          doodleStrokes={multiplayer.doodleStrokes}
+          onSetSharedVideo={multiplayer.setSharedVideo}
+          onStartOxQuiz={multiplayer.startOxQuiz}
+          onVoteOx={multiplayer.voteOx}
+          onSendStroke={multiplayer.sendDoodleStroke}
+          onClearBoard={multiplayer.clearDoodleBoard}
+          onClose={() => setActivityModalTab(null)}
         />
       )}
 

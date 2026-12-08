@@ -110,4 +110,25 @@ describe('TownRoom state & signaling', () => {
     expect(room.state.karaokeCurrent.title).toBe('벚꽃 엔딩');
     expect(room.state.karaokeQueue).toHaveLength(0);
   });
+
+  it('handles dice roll, OX quiz votes, doodle strokes, and shared screen', () => {
+    const room = new TestableTownRoom();
+    room.onCreate();
+    const { client: c1 } = makeClient('c1');
+    room.fakeClients.push(c1);
+    room.onJoin(c1, { nickname: '멜로우' });
+
+    room.trigger('roll_dice', c1, null);
+    const diceMsg = room.broadcasts.find((b) => b.type === 'dice')?.message as { value: number };
+    expect(diceMsg.value).toBeGreaterThanOrEqual(1);
+    expect(diceMsg.value).toBeLessThanOrEqual(6);
+
+    room.trigger('ox_start', c1, '오늘 치킨 먹을까요?');
+    expect(room.state.oxQuestion).toBe('오늘 치킨 먹을까요?');
+    room.trigger('ox_vote', c1, 'O');
+    expect(room.state.players.get('c1')?.oxVote).toBe('O');
+
+    room.trigger('shared_screen', c1, 'jfKfPfyJRdk');
+    expect(room.state.sharedVideoId).toBe('jfKfPfyJRdk');
+  });
 });

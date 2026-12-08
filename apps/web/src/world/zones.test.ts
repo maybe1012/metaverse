@@ -20,12 +20,12 @@ describe('world zones', () => {
 
   it('prevents walking into the central fountain or inside buildings', () => {
     const [fx, fz] = resolveWorldMovement(0.5, 0.5);
-    expect(Math.hypot(fx, fz)).toBeGreaterThanOrEqual(2.64);
+    expect(Math.hypot(fx, fz)).toBeGreaterThanOrEqual(1.64);
 
     const study = ZONES.find((z) => z.id === 'study')!;
     const [bx, bz] = resolveWorldMovement(study.position[0], study.position[2]);
     expect(
-      Math.abs(bx - study.position[0]) >= 2.64 || Math.abs(bz - study.position[2]) >= 2.34
+      Math.abs(bx - study.position[0]) >= 2.34 || Math.abs(bz - study.position[2]) >= 2.04
     ).toBe(true);
 
     // Interaction points stay reachable without being pushed away

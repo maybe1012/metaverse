@@ -46,3 +46,21 @@ export function cameraRelativeMovement(
   const wz = (-nx * sin + ny * cos) * mag;
   return { wx, wz };
 }
+
+/**
+ * Computes spatial proximity voice volume [0..1] based on XZ distance between avatars.
+ */
+export function computeProximityVolume(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  fullRadius = 2.5,
+  maxRadius = 11
+): number {
+  const dist = Math.hypot(x1 - x2, z1 - z2);
+  if (dist <= fullRadius) return 1;
+  if (dist >= maxRadius) return 0;
+  return Number((1 - (dist - fullRadius) / (maxRadius - fullRadius)).toFixed(3));
+}
+

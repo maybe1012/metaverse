@@ -9,6 +9,7 @@ export class PlayerState extends Schema {
   @type('string') accessory = 'ribbon';
   @type('string') statusBadge = '🌸 산책 중';
   @type('string') drink = '';
+  @type('string') oxVote = '';
   @type('boolean') voiceActive = false;
   @type('number') x = 0;
   @type('number') y = 0;
@@ -29,6 +30,8 @@ export class TownState extends Schema {
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
   @type([KaraokeQueueItemState]) karaokeQueue = new ArraySchema<KaraokeQueueItemState>();
   @type(KaraokeQueueItemState) karaokeCurrent: KaraokeQueueItemState = new KaraokeQueueItemState();
+  @type('string') oxQuestion = '';
+  @type('string') sharedVideoId = '';
 }
 
 export interface JoinOptions {
@@ -62,6 +65,14 @@ interface KaraokeAddPayload {
   artist?: string;
   youtubeUrl?: string;
   keyOffset?: number;
+}
+
+interface DoodleStrokePayload {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
 }
 
 const ALLOWED_EMOJIS = new Set(['❤️', '✨', '👏', '💃', '☕', '🎤']);
@@ -194,6 +205,58 @@ export class TownRoom extends Room<TownState> {
     this.bindMessage<unknown>('karaoke_next', () => {
       const next = this.state.karaokeQueue.shift();
       this.state.karaokeCurrent = next ?? new KaraokeQueueItemState();
+    });
+
+    // Mini-game 1: Roll Dice in Plaza
+    this.bindMessage<unknown>('roll_dice', (client) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player) return;
+      const value = Math.floor(Math.random() * 6) + 1;
+      this.broadcast('dice', {
+        sessionId: client.sessionId,
+        nickname: player.nickname,
+        value,
+        timestamp: Date.now()
+      });
+    });
+
+    // Mini-game 2: Live OX Quiz
+    this.bindMessage<string>('ox_start', (_client, question) => {
+      const clean = typeof question === 'string' ? question.trim().slice(0, 80) : '';
+      this.state.oxQuestion = clean;
+      this.state.players.forEach((p) => {
+        p.oxVote = '';
+      });
+    });
+
+    this.bindMessage<string>('ox_vote', (client, choice) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player) return;
+      player.oxVote = choice === 'O' || choice === 'X' ? choice : '';
+    });
+
+    // Mini-game 3: Collaborative Doodle Whiteboard
+    this.bindMessage<DoodleStrokePayload>('doodle_stroke', (_client, stroke) => {
+      if (!stroke || typeof stroke.x1 !== 'number') return;
+      this.broadcast('doodle_stroke', {
+        x1: Math.max(0, Math.min(1, stroke.x1)),
+        y1: Math.max(0, Math.min(1, stroke.y1)),
+        x2: Math.max(0, Math.min(1, stroke.x2)),
+        y2: Math.max(0, Math.min(1, stroke.y2)),
+        color: typeof stroke.color === 'string' ? stroke.color.slice(0, 16) : '#FF9EBB'
+      });
+    });
+
+    this.bindMessage<unknown>('doodle_clear', () => {
+      this.broadcast('doodle_clear', { timestamp: Date.now() });
+    });
+
+    // Shared Courtyard Big Screen (YouTube ID)
+    this.bindMessage<string>('shared_screen', (_client, videoId) => {
+      const clean = typeof videoId === 'string' ? videoId.trim().slice(0, 16) : '';
+      if (!clean || /^[a-zA-Z0-9_-]{11}$/.test(clean)) {
+        this.state.sharedVideoId = clean;
+      }
     });
   }
 

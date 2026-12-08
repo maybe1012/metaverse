@@ -125,9 +125,9 @@ function BuildingSign({
  * Shared architectural shell: granite plinth, steel corner mullions, and reflective curtain-wall glass.
  */
 function ModernGlassShell({
-  width = 5.2,
-  height = 3.5,
-  depth = 4.4,
+  width = 4.1,
+  height = 3.0,
+  depth = 3.4,
   frameColor = '#1E293B',
   accentColor,
   onSelect,
@@ -284,19 +284,19 @@ function ModernStudyLoft({
   return (
     <ModernGlassShell accentColor="#34D399" onSelect={onSelect}>
       {/* Long Co-Working Timber Desk inside */}
-      <mesh position={[0, 0.96, -0.3]} castShadow>
-        <boxGeometry args={[3.4, 0.08, 1.0]} />
+      <mesh position={[0, 0.9, -0.25]} castShadow>
+        <boxGeometry args={[2.8, 0.08, 0.9]} />
         <meshStandardMaterial color="#926C4D" roughness={0.45} />
       </mesh>
-      <ClonedGltf url="/assets/models/laptop/classic_laptop_1k.gltf" position={[-0.9, 1.0, -0.3]} scale={0.72} />
-      <ClonedGltf url="/assets/models/laptop/classic_laptop_1k.gltf" position={[0.9, 1.0, -0.3]} scale={0.72} />
-      <ClonedGltf url="/assets/models/lantern/Lantern_01_1k.gltf" position={[0, 1.0, -0.35]} scale={1.1} />
+      <ClonedGltf url="/assets/models/laptop/classic_laptop_1k.gltf" position={[-0.75, 0.94, -0.25]} scale={0.62} />
+      <ClonedGltf url="/assets/models/laptop/classic_laptop_1k.gltf" position={[0.75, 0.94, -0.25]} scale={0.62} />
+      <ClonedGltf url="/assets/models/lantern/Lantern_01_1k.gltf" position={[0, 0.94, -0.28]} scale={1.0} />
       {/* Rooftop Lounge Glass Terrace */}
-      <mesh position={[0, 4.18, -0.3]} castShadow>
-        <boxGeometry args={[3.6, 0.65, 2.8]} />
+      <mesh position={[0, 3.65, -0.2]} castShadow>
+        <boxGeometry args={[2.8, 0.55, 2.2]} />
         <meshStandardMaterial color="#1E293B" metalness={0.7} roughness={0.35} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.0} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.35} />
     </ModernGlassShell>
   );
 }
@@ -313,24 +313,24 @@ function MetroCinema({
   onSelect: () => void;
 }) {
   return (
-    <ModernGlassShell width={5.6} height={3.8} accentColor="#FB7185" onSelect={onSelect}>
+    <ModernGlassShell width={4.4} height={3.2} accentColor="#FB7185" onSelect={onSelect}>
       {/* Cinema Lounge Sofa inside Lobby */}
-      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0, 0.28, -0.6]} scale={0.95} />
+      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0, 0.28, -0.45]} scale={0.82} />
       {/* Glowing Indoor Movie Screen */}
-      <mesh position={[0, 2.2, -1.95]}>
-        <planeGeometry args={[4.2, 2.1]} />
+      <mesh position={[0, 1.9, -1.45]}>
+        <planeGeometry args={[3.2, 1.6]} />
         <meshStandardMaterial color="#FFE4E6" emissive="#FB7185" emissiveIntensity={1.1} />
       </mesh>
       {/* Sleek LED Marquee Canopy */}
-      <mesh position={[0, 3.0, 2.65]}>
-        <boxGeometry args={[3.6, 0.55, 1.0]} />
+      <mesh position={[0, 2.55, 2.05]}>
+        <boxGeometry args={[2.8, 0.45, 0.8]} />
         <meshStandardMaterial color="#0F172A" metalness={0.8} roughness={0.25} />
       </mesh>
-      <mesh position={[0, 3.0, 3.17]}>
-        <boxGeometry args={[3.3, 0.36, 0.06]} />
+      <mesh position={[0, 2.55, 2.46]}>
+        <boxGeometry args={[2.55, 0.28, 0.05]} />
         <meshStandardMaterial color="#FDE68A" emissive="#F59E0B" emissiveIntensity={1.9} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.1} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.45} />
     </ModernGlassShell>
   );
 }
@@ -349,14 +349,14 @@ function ModernArcadeBar({
   return (
     <ModernGlassShell frameColor="#0F172A" accentColor="#38BDF8" onSelect={onSelect}>
       {/* Glowing Arcade Cabinets inside */}
-      {[-1.3, 0, 1.3].map((ax, idx) => (
-        <group key={idx} position={[ax, 1.25, -1.3]}>
+      {[-1.05, 0, 1.05].map((ax, idx) => (
+        <group key={idx} position={[ax, 1.15, -0.95]}>
           <mesh castShadow>
-            <boxGeometry args={[0.85, 1.9, 0.7]} />
+            <boxGeometry args={[0.72, 1.65, 0.6]} />
             <meshStandardMaterial color="#1E293B" metalness={0.7} roughness={0.3} />
           </mesh>
-          <mesh position={[0, 0.3, 0.36]}>
-            <planeGeometry args={[0.62, 0.52]} />
+          <mesh position={[0, 0.25, 0.31]}>
+            <planeGeometry args={[0.52, 0.44]} />
             <meshStandardMaterial
               color="#E0F2FE"
               emissive={idx === 1 ? '#F472B6' : '#38BDF8'}
@@ -366,15 +366,15 @@ function ModernArcadeBar({
         </group>
       ))}
       {/* Rooftop Neon Sign Bar */}
-      <mesh position={[0, 4.4, 0.5]}>
-        <boxGeometry args={[3.0, 0.65, 0.2]} />
+      <mesh position={[0, 3.85, 0.4]}>
+        <boxGeometry args={[2.5, 0.55, 0.18]} />
         <meshStandardMaterial color="#0F172A" metalness={0.85} roughness={0.2} />
       </mesh>
-      <mesh position={[0, 4.4, 0.62]}>
-        <boxGeometry args={[2.6, 0.14, 0.05]} />
+      <mesh position={[0, 3.85, 0.5]}>
+        <boxGeometry args={[2.1, 0.12, 0.05]} />
         <meshStandardMaterial color="#38BDF8" emissive="#0EA5E9" emissiveIntensity={2.2} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.2} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.55} />
     </ModernGlassShell>
   );
 }
@@ -391,23 +391,15 @@ function ModernRoasteryCafe({
   onSelect: () => void;
 }) {
   return (
-    <ModernGlassShell width={5.6} accentColor="#F472B6" onSelect={onSelect}>
-      {/* Real Photogrammetry Coffee Cart on outdoor terrace */}
-      <ClonedGltf
-        url="/assets/models/coffee_cart/CoffeeCart_01_1k.gltf"
-        position={[-1.95, 0.28, 2.7]}
-        rotation={[0, 0.3, 0]}
-        scale={0.78}
-      />
-      {/* Cozy Lounge Sofa inside */}
-      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0.7, 0.28, -0.7]} scale={0.95} />
-      <ClonedGltf url="/assets/models/lantern/Lantern_01_1k.gltf" position={[-0.8, 0.3, -0.4]} scale={1.1} />
+    <ModernGlassShell width={4.4} accentColor="#F472B6" onSelect={onSelect}>
+      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0.4, 0.28, -0.5]} scale={0.82} />
+      <ClonedGltf url="/assets/models/lantern/Lantern_01_1k.gltf" position={[-0.7, 0.3, -0.35]} scale={1.0} />
       {/* Architectural Timber Louver Roof Accent */}
-      <mesh position={[0, 4.18, 0]} castShadow>
-        <boxGeometry args={[4.4, 0.45, 3.4]} />
+      <mesh position={[0, 3.62, 0]} castShadow>
+        <boxGeometry args={[3.5, 0.38, 2.6]} />
         <meshStandardMaterial color="#7C5840" roughness={0.55} />
       </mesh>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.0} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.35} />
     </ModernGlassShell>
   );
 }
@@ -431,16 +423,16 @@ function SkyloungeKaraoke({
   return (
     <ModernGlassShell frameColor="#1E1B4B" accentColor="#A78BFA" onSelect={onSelect}>
       {/* Velvet Lounge Sofa inside */}
-      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0, 0.28, -0.75]} scale={0.95} />
+      <ClonedGltf url="/assets/models/sofa/Sofa_01_1k.gltf" position={[0, 0.28, -0.5]} scale={0.82} />
       {/* Stage Display Wall */}
-      <mesh position={[0, 2.0, -1.95]}>
-        <planeGeometry args={[3.8, 1.8]} />
+      <mesh position={[0, 1.75, -1.45]}>
+        <planeGeometry args={[3.1, 1.5]} />
         <meshStandardMaterial color="#DDD6FE" emissive="#8B5CF6" emissiveIntensity={1.25} />
       </mesh>
       {/* Sleek Rooftop Acoustic Sculpture */}
-      <group ref={orbRef} position={[0, 4.75, 0]}>
+      <group ref={orbRef} position={[0, 4.05, 0]}>
         <mesh>
-          <icosahedronGeometry args={[0.62, 1]} />
+          <icosahedronGeometry args={[0.52, 1]} />
           <meshStandardMaterial
             color="#E2E8F0"
             emissive="#A78BFA"
@@ -451,7 +443,7 @@ function SkyloungeKaraoke({
           />
         </mesh>
       </group>
-      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={5.4} />
+      <BuildingSign zone={zone} isHighlighted={isHighlighted} hideLabel={hideLabels} onSelect={onSelect} y={4.75} />
     </ModernGlassShell>
   );
 }
