@@ -1,5 +1,5 @@
 import { forwardRef, useRef } from 'react';
-import { Html, RoundedBox } from '@react-three/drei';
+import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import type { Group } from 'three';
 
@@ -203,10 +203,7 @@ export const DistinctCafePatron = forwardRef<Group, DistinctCafePatronProps>(
       seatHeight = 0.48,
       studyPhase,
       phaseOffset = 0,
-      speechBubble,
-      labelText,
-      holdingCup = false,
-      hideLabels = false
+      holdingCup = false
     },
     forwardedRef
   ) {
@@ -434,24 +431,6 @@ export const DistinctCafePatron = forwardRef<Group, DistinctCafePatronProps>(
           </group>
         </group>
 
-        {!hideLabels && (
-          <Html position={[0, isSeated ? 1.52 : 1.98, 0]} center zIndexRange={[5, 0]}>
-            <div className="pointer-events-none flex flex-col items-center gap-1 whitespace-nowrap">
-              {speechBubble && (
-                <span className="rounded-xl border border-white/25 bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-medium text-white shadow backdrop-blur-md">
-                  {speechBubble}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-white shadow backdrop-blur-md">
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: persona.topColor }}
-                />
-                {labelText}
-              </span>
-            </div>
-          </Html>
-        )}
       </group>
     );
   }

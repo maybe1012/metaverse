@@ -43,14 +43,12 @@ function ClonedInteriorProp({
 }
 
 function AmbientPatron({
-  name,
   shirtColor,
   hairColor = '#3E2E28',
   position,
-  rotationY = 0,
-  hideLabels
+  rotationY = 0
 }: {
-  name: string;
+  name?: string;
   shirtColor: string;
   hairColor?: string;
   position: [number, number, number];
@@ -80,13 +78,6 @@ function AmbientPatron({
           <meshStandardMaterial color={hairColor} roughness={0.7} />
         </mesh>
       </group>
-      {!hideLabels && (
-        <Html position={[0, 1.48, 0]} center zIndexRange={[5, 0]}>
-          <span className="pointer-events-none whitespace-nowrap rounded-full border border-white/20 bg-slate-950/75 px-2 py-0.5 text-[10px] font-medium text-slate-100 shadow backdrop-blur-sm">
-            {name}
-          </span>
-        </Html>
-      )}
     </group>
   );
 }

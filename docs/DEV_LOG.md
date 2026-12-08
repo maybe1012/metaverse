@@ -318,3 +318,35 @@
 
 ### 3. 검증 결과
 - `npm run verify`: `typecheck` + `lint` + `test`(웹 16개 + 서버 21개 = **총 37개 통과**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-08 16:36] 실시간 3D 아바타 드레스룸 확장 · 배경 NPC 이름표 제거
+
+### 1. 해결 내용
+- **배경 NPC 이름표 제거 (`DistinctCafePatron.tsx`, `SpaceThemedInteriors.tsx`)**:
+  - 스터디카페·영화관·오락실·카페·노래방의 배경 NPC 머리 위에 뜨던 고정 이름표를 모두 제거해 실제 접속 유저의 닉네임만 깔끔하게 구분되도록 정리했습니다.
+- **본 부착 3D 착용 아이템 & 풀 파츠 컬러 커스터마이징 (`PastelAvatar.tsx`, `api.ts`)**:
+  - `HVGirl.glb`의 `mixamorig:Head`·`mixamorig:Spine2` 본에 `createPortal`로 3D 악세사리(`ribbon`, `cat-ears`, `star-pin`, `headphones`, `beret`, `glasses`)와 등 장식(`backpack`, `wings`)을 직접 부착해 걷고 앉을 때도 자연스럽게 따라 움직이도록 구현했습니다.
+  - 상의(`T-shirt`)뿐 아니라 헤어(`hair`), 눈동자(`iris`/`iris dark`), 하의(`short`), 신발(`brown`) 5개 파츠 색상을 모두 독립 변경할 수 있습니다.
+- **실시간 360° 3D 아바타 드레스룸 (`AvatarCustomizerModal.tsx`)**:
+  - 왼쪽에 드래그·자동회전 3D `<Canvas>` 프리뷰 스테이지를 배치해 변경사항을 즉시 확인하고, `🎲 랜덤 코디 뽑기`, `캠퍼스 룩·시티 힙스터·파리 아틀리에·스타라이트 요정` 원클릭 프리셋, 3개 카테고리 탭(`헤어·눈`, `상하의·신발`, `악세사리`)을 제공합니다.
+
+### 2. 검증 결과
+- `npm run verify`: `typecheck` + `lint` + `test`(웹 16개 + 서버 21개 = **총 37개 통과**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-08 20:47] 아바타 본 이름(`mixamorig`)·걷기 전환 수정 & Phase 2 보강 작업 계획서 수립
+
+### 1. 원인 진단 및 수정 (`PastelAvatar.tsx`)
+- **본 바인딩 누락 해결**: Three.js `GLTFLoader`가 GLB 노드 이름의 콜론(`:`)을 제거해 `mixamorig:Head` → `mixamorigHead`로 로드하는 동작 때문에 기존 `boneMap`이 비어 있던 문제를 `obj.name.replace(/:/g, '')` 정규화로 수정해, 3D 머리/등 착용템(`createPortal`)과 착석 공부·필기·딴생각·차 마시기 본 애니메이션이 정상 적용되도록 복구했습니다.
+- **걷기(`Walking`) 전환 안정화**: `Idle` ↔ `Walking` 블렌딩 시 `setEffectiveTimeScale(1)`·`setEffectiveWeight(1)` + `crossFadeTo(target, 0.16, false)`로 전환해 반복 이동 시에도 다리/팔 보행 모션이 누락되지 않도록 개선했습니다.
+
+### 2. Phase 2 보강 작업 계획서 추가 (`docs/ISSUES.md`)
+- 추후 연속 개발을 위해 `Issue #8`(아바타 보행·착석 정밀화 & 실내 자유 이동), `Issue #9`(영화관·오락실·카페·노래방 실사 1K 가구 고도화), `Issue #10`(SF 광장 PBR 디테일·인터랙션), `Issue #11`(모바일·PC 조작감 & 멀티플레이어 안정성), `Issue #12`(Playwright E2E 회귀 검증)를 추가했습니다.
+
+### 3. 검증 결과
+- `npm run verify`: `typecheck` + `lint` + `test`(웹 16개 + 서버 21개 = **총 37개 통과**) + `build` 100% 통과

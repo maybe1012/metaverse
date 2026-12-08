@@ -22,8 +22,13 @@ export function getStoredAvatarProfile(): AvatarProfile {
   const fallback: AvatarProfile = {
     nickname: '멜로우',
     color: '#FF9EBB',
+    hairColor: '#5B3D32',
+    bottomColor: '#3B526B',
+    shoeColor: '#5C4033',
+    eyeColor: '#3B82F6',
     accessory: 'ribbon',
-    statusBadge: '🌸 산책 중'
+    backGear: 'none',
+    statusBadge: '✨ 궤도 산책 중'
   };
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
@@ -32,7 +37,12 @@ export function getStoredAvatarProfile(): AvatarProfile {
     return {
       nickname: parsed.nickname || fallback.nickname,
       color: parsed.color || fallback.color,
+      hairColor: parsed.hairColor || fallback.hairColor,
+      bottomColor: parsed.bottomColor || fallback.bottomColor,
+      shoeColor: parsed.shoeColor || fallback.shoeColor,
+      eyeColor: parsed.eyeColor || fallback.eyeColor,
       accessory: parsed.accessory || fallback.accessory,
+      backGear: parsed.backGear || fallback.backGear,
       statusBadge: parsed.statusBadge || fallback.statusBadge
     };
   } catch {
