@@ -3,6 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import { Sparkles, useGLTF } from '@react-three/drei';
 import { BackSide, DoubleSide, type Group } from 'three';
 import { ClampedOrbitControls } from './ClampedOrbitControls';
+import {
+  DistinctCafePatron,
+  type DistinctPatronPersona
+} from './DistinctCafePatron';
 import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
 import { usePbrTextureSet } from './usePbrMaterialProps';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
@@ -23,8 +27,7 @@ interface CoStudierSeed {
   id: string;
   name: string;
   task: string;
-  shirtColor: string;
-  hairColor: string;
+  persona: DistinctPatronPersona;
   deskPos: [number, number, number];
   schedule: CoStudierWaypointConfig;
 }
@@ -33,9 +36,17 @@ const LIVING_COSTUDIERS: CoStudierSeed[] = [
   {
     id: 'npc-minji',
     name: '민지',
-    task: '💻 코딩 집중',
-    shirtColor: '#81C7B0',
-    hairColor: '#3B2822',
+    task: '💻 에세이 정리',
+    persona: {
+      name: '민지',
+      preset: 'bun-headphones',
+      topColor: '#81C7B0',
+      bottomColor: '#3B526B',
+      hairColor: '#3B2822',
+      skinColor: '#F7D8C6',
+      shoeColor: '#FFFDF9',
+      heightScale: 0.98
+    },
     deskPos: [-3.2, 0, -1.6],
     schedule: {
       seatPos: [-3.2, -0.9],
@@ -50,8 +61,16 @@ const LIVING_COSTUDIERS: CoStudierSeed[] = [
     id: 'npc-seoyeon',
     name: '서연',
     task: '📖 영어 리딩',
-    shirtColor: '#F4A6B8',
-    hairColor: '#5B3D32',
+    persona: {
+      name: '서연',
+      preset: 'bob-cardigan',
+      topColor: '#FDE2E8',
+      bottomColor: '#7C5840',
+      hairColor: '#5B3D32',
+      skinColor: '#FCE0CE',
+      shoeColor: '#4A3B32',
+      heightScale: 0.96
+    },
     deskPos: [3.2, 0, -1.6],
     schedule: {
       seatPos: [3.2, -0.9],
@@ -65,9 +84,17 @@ const LIVING_COSTUDIERS: CoStudierSeed[] = [
   {
     id: 'npc-jihoon',
     name: '지훈',
-    task: '✍️ 자격증 필기',
-    shirtColor: '#93B4E8',
-    hairColor: '#1E293B',
+    task: '✍️ 코딩 & 자격증',
+    persona: {
+      name: '지훈',
+      preset: 'boy-hoodie',
+      topColor: '#475569',
+      bottomColor: '#D6C4A8',
+      hairColor: '#1E293B',
+      skinColor: '#F3D0BC',
+      shoeColor: '#E2E8F0',
+      heightScale: 1.04
+    },
     deskPos: [-3.2, 0, 1.8],
     schedule: {
       seatPos: [-3.2, 2.5],
@@ -81,9 +108,17 @@ const LIVING_COSTUDIERS: CoStudierSeed[] = [
   {
     id: 'npc-yujin',
     name: '유진',
-    task: '🎧 에세이 정리',
-    shirtColor: '#C4B5FD',
-    hairColor: '#6D4C3D',
+    task: '🎨 디자인 스케치',
+    persona: {
+      name: '유진',
+      preset: 'beret-artist',
+      topColor: '#C4B5FD',
+      bottomColor: '#334155',
+      hairColor: '#6D4C3D',
+      skinColor: '#F9DAC8',
+      shoeColor: '#4A3B32',
+      heightScale: 1.0
+    },
     deskPos: [3.2, 0, 1.8],
     schedule: {
       seatPos: [3.2, 2.5],
@@ -354,7 +389,7 @@ function StudyDeskStation({
 }
 
 /**
- * Autonomous Living Co-Studier using real HVGirl mesh:
+ * Autonomous Living Co-Studier with a unique sculpted persona:
  * studies at desk -> sips tea -> walks out to coffee cart or green meadow veranda -> returns to study.
  */
 function LivingCoStudier({
@@ -390,21 +425,12 @@ function LivingCoStudier({
     }
   });
 
-  const displayBubble =
-    activity === 'studying'
-      ? undefined
-      : (statusLabel ?? undefined);
+  const displayBubble = activity === 'studying' ? undefined : statusLabel;
 
   return (
-    <PastelAvatar
+    <DistinctCafePatron
       ref={wrapperRef}
-      profile={{
-        nickname: activity === 'studying' ? `${seed.name} · ${seed.task}` : seed.name,
-        color: seed.shirtColor,
-        accessory: 'ribbon',
-        statusBadge: seed.task
-      }}
-      hairColor={seed.hairColor}
+      persona={seed.persona}
       position={[seed.schedule.seatPos[0], 0, seed.schedule.seatPos[1]]}
       rotationY={Math.PI}
       isMovingRef={isMovingRef}
@@ -412,8 +438,8 @@ function LivingCoStudier({
       studyPhase={studyPhase}
       phaseOffset={seed.schedule.phaseOffset}
       speechBubble={displayBubble}
-      drink={activity === 'sipping' || activity === 'break' ? 'macaron' : undefined}
-      hideAuraRing
+      labelText={activity === 'studying' ? `${seed.name} · ${seed.task}` : seed.name}
+      holdingCup={activity === 'sipping' || activity === 'break'}
       hideLabels={hideLabels}
     />
   );

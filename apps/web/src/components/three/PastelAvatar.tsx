@@ -46,7 +46,7 @@ const HVGIRL_MODEL_PATH = '/assets/models/HVGirl.glb';
 // Native skinned height of HVGirl.glb is ~23.41 units (minY ~= -0.027); scale to ~1.73m and seat soles at y = 0.
 const HVGIRL_SCALE = 0.074;
 const HVGIRL_GROUND_OFFSET_Y = 0.002;
-const SEATED_HIP_DROP_Y = -0.36;
+const SEATED_HIP_DROP_Y = -0.38;
 
 // Reusable scratch math objects so 60fps seated study overlays do zero GC allocations
 const _euler = new Euler();
@@ -158,7 +158,7 @@ function HumanoidGirlAvatar({
     prevMovingRef.current = false;
     const idleAction = actions.Idle;
     if (idleAction) {
-      idleAction.reset().fadeIn(0.2).play();
+      idleAction.reset().setEffectiveWeight(1).play();
     }
     return () => {
       idleAction?.fadeOut(0.15);
@@ -186,14 +186,13 @@ function HumanoidGirlAvatar({
 
     if (poseMode !== 'study-seated' || !modelRef.current) return;
 
-    // 1. Seated hips + bent thighs/knees
-    _qDelta.setFromEuler(_euler.set(1.38, 0, 0));
-    boneMap['mixamorig:LeftUpLeg']?.quaternion.multiply(_qDelta);
-    boneMap['mixamorig:RightUpLeg']?.quaternion.multiply(_qDelta);
-
-    _qDelta.setFromEuler(_euler.set(-1.42, 0, 0));
-    boneMap['mixamorig:LeftLeg']?.quaternion.multiply(_qDelta);
-    boneMap['mixamorig:RightLeg']?.quaternion.multiply(_qDelta);
+    // 1. Seated thighs & knees using clean avatar-space forward (+Z) / downward (-Y) pitch
+    modelRef.current.updateWorldMatrix(true, true);
+    rotateBoneAvatarAxis(boneMap['mixamorig:LeftUpLeg'], modelRef.current, -1, 0, 0, 1.32);
+    rotateBoneAvatarAxis(boneMap['mixamorig:RightUpLeg'], modelRef.current, -1, 0, 0, 1.32);
+    modelRef.current.updateWorldMatrix(true, true);
+    rotateBoneAvatarAxis(boneMap['mixamorig:LeftLeg'], modelRef.current, -1, 0, 0, -1.28);
+    rotateBoneAvatarAxis(boneMap['mixamorig:RightLeg'], modelRef.current, -1, 0, 0, -1.28);
 
     // 2. Smooth 24-second realistic study behavior cycle: Reading/Writing -> Daydream -> Sipping Tea
     const t = clock.getElapsedTime();
@@ -212,44 +211,50 @@ function HumanoidGirlAvatar({
     } else if (studyPhase === 'reading') {
       writeW = 0.15;
     } else {
-      // Automatic natural sequence: read/write (0-13s) -> glance outside / daydream (13-18.5s) -> sip tea (18.5-23s)
       writeW = smoothWindow(cycle, 3.0, 12.8, 1.0);
       daydreamW = smoothWindow(cycle, 13.0, 18.4, 1.1);
       sipW = smoothWindow(cycle, 18.6, 23.2, 0.9);
     }
 
-    // Torso lean: leans over book while studying/writing, relaxes upright when daydreaming/sipping
-    const spineForward = 0.22 - daydreamW * 0.17 - sipW * 0.12;
-    _qDelta.setFromEuler(_euler.set(spineForward, Math.sin(t * 0.7) * 0.025, 0));
-    boneMap['mixamorig:Spine']?.quaternion.multiply(_qDelta);
+    // Torso lean: leans slightly toward book while studying, straightens during daydream/tea
+    const spineForward = 0.14 - daydreamW * 0.11 - sipW * 0.08;
+    rotateBoneAvatarAxis(boneMap['mixamorig:Spine'], modelRef.current, 1, 0, 0, spineForward);
 
     // Head motion: look down reading/writing, look up & scan out toward meadow while daydreaming
-    const readScanY = Math.sin(t * 1.55) * 0.085 * (1 - daydreamW);
-    const daydreamLookY = Math.sin((t + phaseOffset) * 0.85) * 0.44 * daydreamW;
-    const headPitch = 0.34 - daydreamW * 0.4 - sipW * 0.28;
-    const headTiltZ = daydreamW * 0.11;
+    const readScanY = Math.sin(t * 1.55) * 0.08 * (1 - daydreamW);
+    const daydreamLookY = Math.sin((t + phaseOffset) * 0.85) * 0.42 * daydreamW;
+    const headPitch = 0.28 - daydreamW * 0.34 - sipW * 0.22;
+    const headTiltZ = daydreamW * 0.1;
     _qDelta.setFromEuler(_euler.set(headPitch, readScanY + daydreamLookY, headTiltZ));
     boneMap['mixamorig:Head']?.quaternion.multiply(_qDelta);
 
-    // Ensure world matrices reflect tilted Spine before pivoting arms relative to avatar forward (+Z)
     modelRef.current.updateWorldMatrix(true, true);
 
-    // Left arm rests naturally on the book page edge on the desk
-    rotateBoneAvatarAxis(boneMap['mixamorig:LeftArm'], modelRef.current, -1, 0.22, 0, 0.86);
-    rotateBoneAvatarAxis(boneMap['mixamorig:LeftForeArm'], modelRef.current, -1, -0.45, 0, 0.65);
+    // Left arm reaches smoothly forward-and-up so hand rests cleanly ON TOP of the desk/book
+    rotateBoneAvatarAxis(boneMap['mixamorig:LeftArm'], modelRef.current, -1, -0.35, 0, 1.48);
+    modelRef.current.updateWorldMatrix(true, true);
+    rotateBoneAvatarAxis(boneMap['mixamorig:LeftForeArm'], modelRef.current, -1, -0.5, 0, 0.38);
 
     // Right arm writes small strokes on notebook OR raises warm mug during sipping window
-    const writeWave = writeW * Math.sin(t * 7.8) * 0.055;
-    const writeAdvance = writeW * Math.cos(t * 4.2) * 0.04;
-    const rightUpperPitch = 0.86 + writeAdvance + sipW * 0.26 - daydreamW * 0.22;
-    const rightForePitch = 0.66 + writeWave + sipW * 0.78 - daydreamW * 0.2;
+    const writeWave = writeW * Math.sin(t * 7.8) * 0.07;
+    const writeAdvance = writeW * Math.cos(t * 4.2) * 0.045;
+    const rightUpperPitch = 1.48 + writeAdvance + sipW * 0.18 - daydreamW * 0.28;
+    const rightForePitch = 0.38 + writeWave + sipW * 0.85 - daydreamW * 0.18;
 
-    rotateBoneAvatarAxis(boneMap['mixamorig:RightArm'], modelRef.current, -1, -0.22, 0, rightUpperPitch);
+    rotateBoneAvatarAxis(
+      boneMap['mixamorig:RightArm'],
+      modelRef.current,
+      -1,
+      0.35 - sipW * 0.12,
+      0,
+      rightUpperPitch
+    );
+    modelRef.current.updateWorldMatrix(true, true);
     rotateBoneAvatarAxis(
       boneMap['mixamorig:RightForeArm'],
       modelRef.current,
       -1,
-      0.48 - sipW * 0.2,
+      0.5,
       0,
       rightForePitch
     );
