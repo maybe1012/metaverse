@@ -8,9 +8,8 @@ import {
   type DistinctPatronPersona
 } from './DistinctCafePatron';
 import { IndoorPlayerRig, type IndoorTarget } from './IndoorPlayerRig';
-import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
+import type { AvatarProfile } from './PastelAvatar';
 import { usePbrTextureSet } from './usePbrMaterialProps';
-import type { RemotePlayer } from '../../lib/useTownMultiplayer';
 import {
   evaluateCoStudierSchedule,
   type CoStudierActivity,
@@ -20,7 +19,6 @@ import {
 interface StudyCafeInteriorProps {
   profile: AvatarProfile;
   selfId: string;
-  remotePlayers: RemotePlayer[];
   bubbles: Record<string, string>;
   emojis: Record<string, string>;
   drink: string;
@@ -500,7 +498,6 @@ function LivingCoStudier({
 export function StudyCafeInterior({
   profile,
   selfId,
-  remotePlayers,
   bubbles,
   emojis,
   drink,
@@ -510,7 +507,6 @@ export function StudyCafeInterior({
   keysPressed,
   hideLabels
 }: StudyCafeInteriorProps) {
-  const onlineStudiers = remotePlayers.filter((p) => p.statusBadge.includes('열공'));
   const [walkTarget, setWalkTarget] = useState<IndoorTarget | null>(null);
   const seqRef = useRef(0);
 
@@ -709,32 +705,6 @@ export function StudyCafeInterior({
         voiceActive={voiceActive}
         hideAuraRing
       />
-
-      {/* Online Friends studying together at the Bar Counter */}
-      {onlineStudiers.slice(0, 2).map((friend, idx) => (
-        <PastelAvatar
-          key={friend.id}
-          profile={{
-            nickname: friend.nickname,
-            color: friend.avatarColor,
-            accessory: friend.accessory,
-            hairColor: friend.hairColor,
-            bottomColor: friend.bottomColor,
-            shoeColor: friend.shoeColor,
-            eyeColor: friend.eyeColor,
-            backGear: friend.backGear,
-            statusBadge: friend.statusBadge
-          }}
-          position={[idx === 0 ? -1.35 : 0, 0.18, -3.55]}
-          rotationY={Math.PI}
-          poseMode="study-seated"
-          studyPhase="auto"
-          phaseOffset={7 + idx * 9}
-          isMoving={false}
-          hideAuraRing
-          hideLabels={hideLabels}
-        />
-      ))}
     </>
   );
 }

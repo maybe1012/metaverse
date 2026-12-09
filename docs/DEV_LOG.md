@@ -490,3 +490,187 @@
 
 ### 2. 검증 결과
 - **`npm run verify`**: `typecheck` + `lint` + `test` (**44 tests PASS**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-09 12:41] 재부팅 자동 시작(Windows 작업 스케줄러) & Cafe24 `url.txt` 자동 SCP 갱신
+
+### 1. 목표 및 배경
+- PC 재부팅 시 새 `trycloudflare.com` 주소가 발급될 때마다 `limitp.cafe24.com/metaverse/url.txt`를 수동 업로드 없이 자동 갱신하고, 로그인과 함께 MellowTown 서버·터널이 백그라운드에서 자동 재시작되도록 구성했습니다.
+
+### 2. 핵심 기술 결정 (Why)
+- **범용 마법사 대신 경량 `.env` + `scp` 구조 선택**: 비밀번호 저장이 불필요한 SSH 공개키 인증(Cafe24 3822 포트, `tools/cafe24_key` - Git 제외)과 Windows 기본 내장 `scp.exe`를 사용해 외부 FTP/SSH 패키지 의존성 없이 5회 재시도 업로드를 구현했습니다.
+- **자식 프로세스 고아 방지**: `start-public.mjs`가 `cmd.exe` 경유 `npm run start` 대신 `process.execPath`로 `apps/server/dist/index.js`를 직접 실행하도록 개선해 터널/서버 종료 시 포트 점유 프로세스가 남지 않게 했습니다.
+- **Windows 작업 스케줄러(`MellowTown`)**: `powershell.exe -WindowStyle Hidden` + `ExecutionTimeLimit=0` + 비정상 종료 시 1분 간격 최대 5회 재시작(`RestartCount=5`) 정책으로 등록하고, PostgreSQL(`postgresql-x64-16`)의 `Automatic` 서비스 시작과 결합해 무인 복구 환경을 완성했습니다.
+
+### 3. 변경 파일
+- **[scripts/cafe24-relay.mjs](file:///d:/metaverse/scripts/cafe24-relay.mjs)** & **[scripts/cafe24-relay.test.mjs](file:///d:/metaverse/scripts/cafe24-relay.test.mjs)**: `.env` 로더, SCP 인자 빌더, 재시도 업로더, `npm run relay:push` CLI 및 단위 테스트(5건) 추가
+- **[scripts/start-public.mjs](file:///d:/metaverse/scripts/start-public.mjs)**: `trycloudflare` URL 캡처 즉시 Cafe24 `url.txt` 자동 SCP 업로드, `logs/start-public.log` 로테이션 로깅, 서버/터널 상호 종료 연동
+- **[scripts/install-autostart.ps1](file:///d:/metaverse/scripts/install-autostart.ps1)**: `MellowTown` 작업 스케줄러 등록·재시작(`-Restart`)·중지(`-Stop`)·상태조회(`-Status`)·해제(`-Uninstall`)
+- **[.env.example](file:///d:/metaverse/.env.example)**, **[.gitignore](file:///d:/metaverse/.gitignore)**, **[package.json](file:///d:/metaverse/package.json)**: `CAFE24_SSH_*` 환경변수 예시, `logs/` 제외, `relay:push` 및 통합 `test` 스크립트 등록
+
+### 4. 검증 결과
+- **실서버 동작 확인**: 작업 스케줄러 `MellowTown`(`Running`) 실행 후 `deploy/cafe24/url.txt`와 `https://limitp.cafe24.com/metaverse/url.txt`가 동일한 새 터널 주소(`https://thereby-sci-bus-threshold.trycloudflare.com`)로 일치하며 로컬/터널 `/health` 모두 `200 OK` (`db: true`, `redis: false`) 확인
+- **`npm run verify`**: `typecheck` + `lint` + `test` (**49 tests PASS**: web 22 + server 22 + relay 5) + `build` 100% 통과
+
+
+---
+
+## [2026-12-09 13:29] 개인화 계정/자동 재접속 · 앱 스타일 UI · 광장 착석/다리 보정 · 접속 속도 최적화
+
+### 1. 목표 및 배경
+- 접속 단말기 기준 자동 재접속 및 4자리 이상 아이디/비밀번호 + 힌트 질문/답변 복원 기능을 도입했습니다.
+- Bootstrap 느낌의 HUD를 2030 감성의 앱 스타일 타이포그래피·글래스 플로팅 독 UI로 전면 개선했습니다.
+- 광장 벤치/소파/테라스 의자 클릭 착석과 다리·발 겹침 현상을 해소하고, 접속·렌더링 병목을 대폭 경량화했습니다.
+
+### 2. 핵심 기술 결정 (Why)
+- **단말기 자동 재접속 (`DeviceSession`)**: 로그인/가입 성공 시 32바이트 랜덤 토큰을 발급해 DB에 SHA-256 해시로 저장하고 클라이언트 `localStorage`에 보관, 재접속 시 `/api/auth/session` 검증만으로 즉시 아바타·기록을 복원합니다. 비밀번호와 힌트 답변은 `crypto.scryptSync` + 랜덤 salt로 해싱했습니다.
+- **속도 최적화**:
+  - 서버 `compression()`(gzip) 및 해시 JS/CSS `max-age=31536000, immutable` 캐시 적용
+  - Vite `manualChunks` + 실내 3D 씬/모달 `React.lazy()` 분리(초기 메인 JS `1,650 kB` → `96.88 kB` / gzip `26.98 kB`) + 모달 오픈 시 백그라운드 캔버스 `frameloop="never"`
+  - `city_night_1k.hdr`(1.74 MB) → 프로시저럴 `<Lightformer>`, `potted_plant_02`(1.85 MB) → 경량 `PastelPlanter`, `MeshReflectorMaterial` → 파스텔 글로시 크리스탈 분수, `EffectComposer` 제거, 우주선 크기/출현 빈도 축소
+  - `start-public.mjs`에 Cloudflare 429 레이트리밋 자동 백오프 재시도 추가(로컬 서버 무중단 유지)
+- **광장 착석 & 다리 겹침 보정**: `PastelAvatar`에 `lounge-seated` 포즈와 `seatHeight` 연동 `seatedDropY`·전방 오프셋(`+0.08m`)·수평 허벅지(`1.52 rad`)/수직 정강이(`-1.48 rad`) 각도를 적용하고 `zones.ts`에 가구 충돌을 추가했습니다.
+
+### 3. 변경 파일
+- **백엔드**: [schema.prisma](file:///d:/metaverse/apps/server/prisma/schema.prisma), [authService.ts](file:///d:/metaverse/apps/server/src/services/authService.ts), [auth.ts](file:///d:/metaverse/apps/server/src/routes/auth.ts), [auth.test.ts](file:///d:/metaverse/apps/server/src/routes/auth.test.ts), [app.ts](file:///d:/metaverse/apps/server/src/app.ts), [TownRoom.ts](file:///d:/metaverse/apps/server/src/rooms/TownRoom.ts)
+- **프론트엔드/UI**: [index.html](file:///d:/metaverse/apps/web/index.html), [index.css](file:///d:/metaverse/apps/web/src/index.css), [App.tsx](file:///d:/metaverse/apps/web/src/App.tsx), [AuthOnboardingModal.tsx](file:///d:/metaverse/apps/web/src/components/hud/AuthOnboardingModal.tsx), [AvatarCustomizerModal.tsx](file:///d:/metaverse/apps/web/src/components/hud/AvatarCustomizerModal.tsx), [AvatarStagePreview.tsx](file:///d:/metaverse/apps/web/src/components/hud/AvatarStagePreview.tsx), [avatarCatalog.ts](file:///d:/metaverse/apps/web/src/world/avatarCatalog.ts), [api.ts](file:///d:/metaverse/apps/web/src/lib/api.ts)
+- **3D/좌석/속도**: [PastelAvatar.tsx](file:///d:/metaverse/apps/web/src/components/three/PastelAvatar.tsx), [FloatingSpaceIsland.tsx](file:///d:/metaverse/apps/web/src/components/three/FloatingSpaceIsland.tsx), [MetaverseCanvas.tsx](file:///d:/metaverse/apps/web/src/components/three/MetaverseCanvas.tsx), [plazaSeats.ts](file:///d:/metaverse/apps/web/src/world/plazaSeats.ts), [zones.ts](file:///d:/metaverse/apps/web/src/world/zones.ts), [vite.config.ts](file:///d:/metaverse/apps/web/vite.config.ts), [start-public.mjs](file:///d:/metaverse/scripts/start-public.mjs)
+
+### 4. 검증 결과
+- **`npm run verify`**: `typecheck` + `lint` + `test` (**52 tests PASS**: web 23 + server 24 + relay 5) + `build` 100% 통과
+- **`npm run test:e2e`**: 데스크톱(`1280×720`) 및 모바일(`390×844`) 가입·자동 재접속·아바타 스튜디오·5개 공간 전환 모두 **0 console errors, 0 page errors, mobile overflow=false** 통과
+- **실서버 동기화**: Cafe24 `url.txt` 자동 갱신 및 터널 `/health` `200 OK` 확인
+
+
+---
+
+## [2026-12-09 16:26] 남자 캐릭터 3종 & 동물 캐릭터 6종(팬더·사자 포함) 추가
+
+### 1. 목표 및 배경
+- 기존 `HVGirl.glb` 여성 아바타 1종만 제공되던 한계를 해소하고, 남자 캐릭터 3종과 이족 보행 치비 스타일 동물 캐릭터 6종(토끼·곰돌이·고양이·강아지·팬더·사자)을 추가했습니다.
+
+### 2. 핵심 기술 결정 (Why)
+- **이족 보행 치비 관절 리깅 (`StylizedCharacters.tsx`)**: 사족 보행 대신 사람과 동일한 계층 관절(골반·허벅지·무릎·어깨·팔꿈치·머리 + 동물별 귀/꼬리 피벗)로 구성해 걷기/대기/의자 착석(`lounge-seated`·`study-seated`)/음료 들기/머리·등 착용템이 모든 캐릭터에서 자연스럽게 동작하도록 설계했습니다.
+- **제로 용량 증가**: 외부 GLB 파일 없이 R3F 기본 부드러운 도형으로 구현해 초기 로딩 속도에 부담이 없으며, `appearanceJson.characterType`에 저장해 DB 스키마 변경 없이 멀티플레이어 실시간 동기화를 지원합니다.
+
+### 3. 변경 파일
+- **[StylizedCharacters.tsx](file:///d:/metaverse/apps/web/src/components/three/StylizedCharacters.tsx)** & **[PastelAvatar.tsx](file:///d:/metaverse/apps/web/src/components/three/PastelAvatar.tsx)**: 남자 3종(`boy-hoodie`, `boy-cardigan`, `boy-cap`) + 동물 6종(`bunny`, `bear`, `cat`, `puppy`, `panda`, `lion`) 3D 관절 렌더러 및 착용템 공유
+- **[avatarCatalog.ts](file:///d:/metaverse/apps/web/src/world/avatarCatalog.ts)** & **[avatarCatalog.test.ts](file:///d:/metaverse/apps/web/src/world/avatarCatalog.test.ts)**: 캐릭터 10종 옵션 및 기본 팔레트 레지스트리, 직렬화 테스트
+- **[CharacterPicker.tsx](file:///d:/metaverse/apps/web/src/components/hud/CharacterPicker.tsx)**, **[AuthOnboardingModal.tsx](file:///d:/metaverse/apps/web/src/components/hud/AuthOnboardingModal.tsx)**, **[AvatarCustomizerModal.tsx](file:///d:/metaverse/apps/web/src/components/hud/AvatarCustomizerModal.tsx)**: 온보딩과 아바타 스튜디오에 캐릭터 선택 UI 통합
+- **[api.ts](file:///d:/metaverse/apps/web/src/lib/api.ts)**, **[useTownMultiplayer.ts](file:///d:/metaverse/apps/web/src/lib/useTownMultiplayer.ts)**, **[MetaverseCanvas.tsx](file:///d:/metaverse/apps/web/src/components/three/MetaverseCanvas.tsx)**: `characterType` 저장 및 실시간 동기화
+
+### 4. 검증 결과
+- **`npm run verify`**: `typecheck` + `lint` + `test` (**62 tests PASS**: web 25 + server 32 + relay 5) + `build` 100% 통과
+- **실브라우저 렌더링 확인**: `후드 보이`, `팬더`, `사자` 3D 프리뷰 **0 console errors, 0 page errors** 확인 및 실서버 반영 완료
+
+## [2026-12-09 16:05] 전체 코드 검토 후 치명도 순 수정 (보안 · 로직 · 예외 처리 · 동시성)
+
+### 1. 목표 및 배경
+- 프로젝트 전체를 ① 비즈니스 로직 오류 ② 엣지 케이스/예외 처리 누락 ③ 동시성/성능 ④ 보안 관점으로 검토하고, 현재 동작을 깨지 않는 범위에서 치명도(High → Medium → Low) 순으로 수정했습니다.
+- 서버가 Cloudflare 터널로 인터넷에 공개되어 있어, "친구끼리만 쓴다"는 전제와 무관하게 인증·정보 노출 문제를 최우선으로 다뤘습니다.
+
+### 2. 수정 내용과 이유 (Why)
+**High**
+- **비밀번호 해시 노출 제거**: `GET /api/profile/:id`, `POST /api/profile`이 DB 행을 그대로 응답해 `loginId`·`passwordHash`·`hintQuestion`·`hintAnswerHash`가 나가고 있었습니다. 랭킹 API가 `userId`를 공개하므로 로그인 없이도 조회가 가능했습니다. 표시용 필드만 내보내는 `toPublicProfile`로 교체했습니다.
+- **개인 데이터 API 인증**: 공부·영화·노래방·점수·프로필 저장이 요청의 `userId`를 그대로 믿었습니다. `Authorization: Bearer <기기 토큰>`을 검증하는 가드(`services/sessionAuth.ts`)를 `app.ts`에서 적용하고, 사용자 ID는 토큰에서만 얻습니다. 클라이언트 `apiRequest`가 토큰을 자동으로 붙입니다.
+- **계정 탈취 방어**: 로그인·힌트 재설정·아이디 찾기에 실패 횟수 제한(`services/attemptLimiter.ts`, 계정당 8회/10분, 주소당 40회/10분 → `429`)을 넣었습니다. 비밀번호 재설정 시 기존 기기 세션을 모두 지우고, 90일 미사용 세션은 만료시킵니다.
+- **CI 복구**: `verify.yml`에 `prisma generate` 단계가 없어 GitHub Actions가 23회 연속 실패(`TS7006`)하고 있었습니다. 단계를 추가했습니다(push 후 확인 필요).
+
+**Medium**
+- **음성 단방향 버그**: 마이크 트랙을 연결 생성 시에만 붙여서, 상대가 먼저 마이크를 켠 경우 내 목소리가 전달되지 않았고 늦게 입장한 사람은 아무것도 듣지 못했습니다. 기존 연결에도 트랙을 붙이고(`attachLocalTracks`), 오퍼 생성을 `onnegotiationneeded` 한 곳으로 모았으며, 마이크 ON 상태에서 새로 들어온 사람에게 먼저 연결합니다. 마이크를 꺼도 연결은 유지해 계속 들립니다.
+- **자동 재접속**: 연결이 끊기면 새로고침 전까지 혼자 남던 문제를 지수 백오프(1초~30초, 지터 포함) 재접속으로 해결하고, 재접속 시 프로필·위치·자세·음료·음성 상태를 다시 보냅니다. 입장 직후 프로필이 이전 값으로 남던 경합도 함께 해소됩니다.
+- **공부 통계 절단**: 통계가 최근 500건만 집계하던 것을 전체 기록 기준으로 바꾸고, 미래 시각의 `startedAt`은 무시합니다.
+- **가입 동시 요청**: 같은 아이디 동시 가입 시 `500` 대신 `409`를 반환합니다.
+
+**Low**
+- `TownRoom`: 최대 50명, 채팅·이모지·주사위·낙서 도배 제한, 노래방 대기열 50곡, 낙서 좌표 `NaN` 차단, 입장 옵션 길이 제한.
+
+### 3. 넣지 않은 것과 이유
+- **매치메이킹 직렬화 잠금**: 동시 `joinOrCreate`로 방이 갈라질 가능성을 의심해 구현했다가, 단일 프로세스(로컬 드라이버)에서는 10명 동시 접속 3회 모두 방 1개로 모이는 것을 확인하고 제거했습니다. Redis 다중 인스턴스로 확장할 때 다시 검토해야 합니다.
+- **Docker 운영 경로**(`.prisma` 복사 경로, 테이블 생성 단계, web 이미지 API 주소): 이 PC에 Docker가 없어 검증할 수 없으므로 손대지 않았습니다.
+- **TURN 서버**, **`url.txt` git 추적**, **통계 시간대**: 인프라·운영 결정이 필요해 남겨 두었습니다.
+- 검증 중 발견: 3D 에셋 로딩 도중 서버가 끊기면 화면 전체가 내려갑니다(에러 경계 없음). 기존 동작이며 이번에는 수정하지 않았습니다.
+
+### 4. 변경 파일
+- **백엔드**: `app.ts`, `routes/auth.ts`, `routes/profile.ts`, `routes/study.ts`, `routes/arcade.ts`, `routes/karaoke.ts`, `routes/movies.ts`, `rooms/TownRoom.ts`, `services/sessionAuth.ts`(신규), `services/attemptLimiter.ts`(신규)
+- **프론트엔드**: `lib/api.ts`, `lib/useTownMultiplayer.ts`
+- **테스트**: `routes/sessionGuard.test.ts`(신규), `services/attemptLimiter.test.ts`(신규), `rooms/TownRoom.test.ts`(케이스 추가)
+- **CI**: `.github/workflows/verify.yml`
+
+### 5. 검증 결과
+- **`npm run verify`**: `typecheck` + `lint` + `test`(**60 tests PASS**: web 23 + server 32 + relay 5) + `build` 통과
+- **API 실동작**(별도 포트 3101 + 검증용 DB): 토큰 없이 `401`, 타인 `userId`를 보내도 본인 데이터만 접근, 프로필 응답에 해시 없음, 재설정 후 기존 토큰 `401`, 로그인 8회 실패 후 `429`, 중복 가입 `409`
+- **`npm run test:e2e`**(새 빌드 대상): 데스크톱·모바일 전 동선 **0 console errors, 0 page errors, mobile overflow=false**
+- **브라우저 3탭 검증**(가짜 마이크): 마이크 켜는 순서 양방향, 늦은 입장자 청취, 마이크 끈 뒤 청취 유지, 서버 재시작 후 3명 자동 재접속 및 음성 복구, 퇴장 시 연결 정리 모두 통과
+- 운영 서버(3001)는 재시작하지 않았습니다. 서버 쪽 수정은 재시작 후 적용됩니다.
+
+---
+
+## 2026-12-09 — 캐릭터 다양화: 여자 3종 추가, 체형 차이, 성별·동물별 룩북과 컨셉 의상
+
+### 1. 작업 배경
+남자·동물 캐릭터를 추가한 뒤 세 가지 문제가 보였습니다.
+- 여자는 한 종류뿐이었습니다.
+- 스타일 룩북 5개가 여자 기준으로 만들어져 남자·동물에게도 그대로 적용됐습니다. 룩북이 머리색·피부색까지 덮어써서 곰에게 적용하면 털 색이 바뀌었습니다.
+- 모든 캐릭터의 키와 몸통이 같았고, 머리 소품 위치가 여자 모델 좌표 그대로라 키 작은 동물에서는 모자가 뜨거나 귀와 겹쳤습니다.
+
+### 2. 적용한 전략
+- **먼저 눈으로 볼 수단을 만들기**: 캐릭터·룩북·소품·의상을 한 화면에 줄 세우는 개발 전용 페이지(`apps/web/avatar-lab.html`)를 만들고, 스크린샷을 찍어 가며 치수를 맞췄습니다. 운영 빌드에는 포함되지 않습니다.
+- **치수를 한곳에 모으기**: 캐릭터별 키·몸통 폭을 `world/avatarBody.ts`의 표 하나로 관리합니다. 이름표 높이와 음료 높이도 이 표에서 계산합니다.
+- **소품을 머리에 맞추기**: 소품마다 좌표를 고치는 대신, 머리의 크기(정수리·옆·앞·눈 위치)를 넘기면 소품이 그 표면에 놓이도록 했습니다(`HeadFit`). 클래식 여자 모델은 기존 좌표를 그대로 씁니다.
+- **룩북을 그룹별로 나누기**: 룩북마다 `group`(여자/남자/동물)을 두고, 선택한 캐릭터의 그룹 것만 보여줍니다.
+
+### 3. 결정 사항
+- **여자 3종 추가**: 원피스 걸(긴 생머리·플레어 원피스), 스포티 걸(포니테일·트랙 재킷), 단발 걸(단발·플리츠 스커트). 기존 "파스텔 걸"(GLB 모델)은 그대로 둡니다.
+- **체형**: 남자는 여자보다 조금 크고, 동물은 종마다 다릅니다(강아지가 가장 작고 사자·곰이 큼, 팬더·곰은 통통). 엉덩이를 기준으로 확대해 발바닥은 항상 바닥에 닿습니다.
+- **컨셉 의상 5종**(상의 위에 겹쳐 입음): 셰프 앞치마, 화가 앞치마, 밀리터리 조끼, 세일러 카라, 멜빵 오버롤. 몸통 치수에 맞춰 그려져 마른 체형과 통통한 체형 모두에 맞습니다. 앞치마는 스커트 위에서는 앞으로 벌어지고, 앉으면 무릎 위로 올라갑니다.
+- **모자 3종 추가**: 셰프 모자, 밀리터리 캡, 탐험가 모자. 동물은 귀 사이에 얹는 작은 모자로 표시하고, 토끼·고양이는 모자를 쓰면 귀가 옆으로 벌어집니다. 볼캡 보이는 다른 모자를 쓰면 기본 볼캡을 벗습니다.
+- **룩북**: 여자 8개, 남자 7개, 동물 7개. 세 그룹 모두 셰프·화가·밀리터리 컨셉을 포함합니다. **동물 룩북은 털·포인트·눈 색을 바꾸지 않고** 옷과 소품만 바꿉니다.
+- **동물에게 숨긴 소품**: 버니 이어, 고양이 귀(이미 귀가 있음).
+- **그룹을 바꾸면 이전 룩을 벗김**: 여자→동물처럼 그룹이 바뀌면 소품·등 장식·의상을 초기화합니다. 같은 그룹 안에서는 유지합니다.
+- **랜덤 코디**: 동물은 털·눈 색을 섞지 않습니다.
+- **저장 형식**: 의상은 `appearanceJson`의 `outfit` 필드로 저장·동기화합니다. 서버 변경은 없고, 의상 필드가 없는 기존 데이터는 "기본 옷"으로 읽습니다.
+
+### 4. 변경 파일
+- **신규**: `world/avatarBody.ts`, `components/three/AvatarWearables.tsx`(머리 소품·등 장식·의상), `dev/avatarLab.tsx`, `apps/web/avatar-lab.html`
+- **수정**: `components/three/PastelAvatar.tsx`, `components/three/StylizedCharacters.tsx`, `world/avatarCatalog.ts`, `lib/api.ts`, `lib/useTownMultiplayer.ts`, `components/three/MetaverseCanvas.tsx`, `components/hud/AvatarCustomizerModal.tsx`, `components/hud/AuthOnboardingModal.tsx`
+- **테스트**: `world/avatarCatalog.test.ts`(6건 추가)
+
+### 5. 검증 결과
+- **`npm run verify`**: `typecheck` + `lint` + `test`(**68 tests PASS**: web 31 + server 32 + relay 5) + `build` 통과
+- **화면 확인**(확인용 페이지 스크린샷): 캐릭터 13종 정면, 그룹별 룩북 전체, 곰·원피스 걸·후드 보이의 소품 13종, 의상 6종, 앉은 자세, 뒷모습
+- **가입 화면 동작**: 캐릭터를 바꾸면 룩북 목록이 그 그룹 것으로 바뀌고, 룩북 선택이 미리보기에 반영됨(페이지 오류 0건)
+- **확인하지 않은 것**: 전체 동선 E2E(`npm run test:e2e`)와 두 사람 접속 시 의상 동기화는 이번에 실행하지 않았습니다.
+- **알려진 한계**: 클래식 "파스텔 걸"은 몸의 굴곡이 있는 모델이라 앞치마·조끼가 상자형으로 얹혀 다른 캐릭터보다 덜 자연스럽습니다.
+
+---
+
+## 2026-12-09 — 실내 공간 멀티플레이 동기화 (스터디 카페 등 5곳)
+
+### 1. 작업 배경
+두 명이 함께 스터디 카페에 들어가면 상대가 고른 캐릭터가 아니라 기본 여자 모델에 이름만 붙어 엉뚱한 자리에 보였고, 광장에 남은 사람에게는 안에 들어간 사람이 건물 밖에 서 있는 것으로 보였습니다.
+
+### 2. 원인
+- 실내는 각자 화면에서만 도는 장면이었습니다. 실내에서 움직인 위치를 서버로 보내지 않았고, 서버에는 "어느 공간에 있는지" 정보가 없었습니다.
+- 그래서 광장에서는 마지막 광장 위치(문 앞)에 계속 그려졌습니다.
+- 실내의 다른 사람은 상태 문구(예: "열공")로 골라 **고정 좌석 2자리에 임시로** 그렸고, 이때 캐릭터 종류·피부색·의상을 넘기지 않아 기본 모델로 나왔습니다.
+
+### 3. 수정 내용
+- **서버**: 플레이어 상태에 `zone`(plaza/study/cinema/arcade/cafe/karaoke) 추가, `zone` 메시지 추가, `move`에 높이(`y`, 높은 의자용) 추가.
+- **클라이언트**: 공간을 드나들 때 `zone` 전송, 실내 이동·착석·자세를 실시간 전송(`IndoorPlayerRig`). 재접속 시에도 다시 보냅니다.
+- **표시 규칙**: 광장에서는 광장에 있는 사람만, 실내에서는 같은 공간에 있는 사람만 실제 캐릭터·실제 위치로 그립니다. 임시 고정 좌석 표시는 5개 공간 모두에서 제거했습니다.
+- **근접 음성**: 같은 공간에 있는 사람끼리만 들립니다(공간마다 좌표가 따로라 섞이면 거리가 엉뚱하게 계산됨).
+- **겹침 방지**: 모두 같은 기본 좌석으로 입장하므로, 그 자리에 누가 있으면 옆에 서서 입장합니다.
+- **광장 복귀**: 실내에서 나오면 광장 중앙이 아니라 들어갔던 자리로 돌아오고, 그 위치를 바로 알립니다.
+
+### 4. 변경 파일
+- **백엔드**: `rooms/TownRoom.ts`, `rooms/TownRoom.test.ts`(1건 추가)
+- **프론트엔드**: `lib/useTownMultiplayer.ts`, `components/three/MetaverseCanvas.tsx`, `components/three/IndoorPlayerRig.tsx`, `components/three/StudyCafeInterior.tsx`, `components/three/SpaceThemedInteriors.tsx`, `App.tsx`
+
+### 5. 검증 결과
+- **`npm run verify`**: 69 tests PASS(web 31 + server 33 + relay 5), build 통과
+- **2인 접속 재현**(별도 포트 3102 + 검증용 DB, 곰돌이·원피스 걸): 한 명이 스터디 카페에 들어가면 광장 화면에서 사라짐 / 둘 다 들어가면 서로 실제 캐릭터·의상·이름으로 보임 / 먼저 온 사람이 앉은 자리를 피해 옆에 서서 입장 / 걸어가면 상대 화면에서도 이동 / 나오면 광장에 다시 보임. 페이지 오류 0건
+- **확인하지 않은 것**: 스터디 카페 외 4개 공간(같은 코드 경로)과 실내 근접 음성은 직접 재현하지 않았습니다.
+- **운영 반영**: 서버 코드가 바뀌었으므로 운영 서버(3001)를 재시작해야 적용됩니다. 재시작 전에는 새 웹 화면과 옛 서버가 섞여, 실내에 있는 사람이 서로 보이지 않고 광장 화면에서 실내 좌표로 움직여 보일 수 있습니다.

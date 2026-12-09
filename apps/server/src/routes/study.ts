@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { ensureUserProfile, prisma, sanitizeId } from '../db.js';
+import { ensureUserProfile, prisma } from '../db.js';
+import { resolveRequestUserId } from '../services/sessionAuth.js';
 import { computeStudyStats, type StudySessionRecord } from '../services/studyStats.js';
 
 export interface StudyRepository {
@@ -40,6 +41,9 @@ const prismaStudyRepo: StudyRepository = {
   }
 };
 
+// Statistics must cover the whole history; 500 rows silently truncated the totals.
+const STATS_SESSION_LIMIT = 20_000;
+
 export function createStudyRouter(repo: StudyRepository = prismaStudyRepo) {
   const router = Router();
 
@@ -55,7 +59,7 @@ export function createStudyRouter(repo: StudyRepository = prismaStudyRepo) {
         startedAt?: unknown;
       };
 
-      const userId = sanitizeId(body.userId);
+      const userId = resolveRequestUserId(res, body.userId);
       const subject =
         typeof body.subject === 'string' ? body.subject.trim().slice(0, 40) : '';
       const durationSeconds = Number(body.durationSeconds);
@@ -76,10 +80,14 @@ export function createStudyRouter(repo: StudyRepository = prismaStudyRepo) {
       const memo = typeof body.memo === 'string' ? body.memo.trim().slice(0, 500) : '';
 
       const endedAt = new Date();
-      const parsedStart =
+      const fallbackStart = new Date(endedAt.getTime() - Math.round(durationSeconds) * 1000);
+      const clientStart =
         typeof body.startedAt === 'string' && !Number.isNaN(Date.parse(body.startedAt))
           ? new Date(body.startedAt)
-          : new Date(endedAt.getTime() - Math.round(durationSeconds) * 1000);
+          : null;
+      // A start time in the future (wrong device clock) would break the daily statistics
+      const parsedStart =
+        clientStart && clientStart.getTime() <= endedAt.getTime() ? clientStart : fallbackStart;
 
       const session = await repo.createSession({
         userId,
@@ -101,7 +109,7 @@ export function createStudyRouter(repo: StudyRepository = prismaStudyRepo) {
 
   router.get('/api/study', async (req, res) => {
     try {
-      const userId = sanitizeId(req.query.userId);
+      const userId = resolveRequestUserId(res, req.query.userId);
       const rawLimit = Number(req.query.limit ?? 30);
       const limit = Number.isFinite(rawLimit)
         ? Math.max(1, Math.min(100, Math.round(rawLimit)))
@@ -116,8 +124,8 @@ export function createStudyRouter(repo: StudyRepository = prismaStudyRepo) {
 
   router.get('/api/study/stats', async (req, res) => {
     try {
-      const userId = sanitizeId(req.query.userId);
-      const sessions = await repo.listSessions(userId, 500);
+      const userId = resolveRequestUserId(res, req.query.userId);
+      const sessions = await repo.listSessions(userId, STATS_SESSION_LIMIT);
       res.json(computeStudyStats(sessions));
     } catch (error) {
       console.error('GET /api/study/stats error:', error);

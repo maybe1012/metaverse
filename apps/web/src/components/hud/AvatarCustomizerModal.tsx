@@ -1,326 +1,270 @@
-import { Suspense, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
-import { Dices, Sparkles, X } from 'lucide-react';
+import { useState } from 'react';
+import { Dices, LogOut, Sparkles, X } from 'lucide-react';
 import {
-  PastelAvatar,
   type AccessoryType,
   type AvatarProfile,
-  type BackGearType
+  type BackGearType,
+  type CharacterType,
+  type OutfitType
 } from '../three/PastelAvatar';
+import { AvatarStagePreview } from './AvatarStagePreview';
+import { CharacterPicker } from './CharacterPicker';
+import { getCharacterGroup } from '../../world/avatarBody';
+import {
+  applyCharacterSelection,
+  applyLookbookToProfile,
+  AURA_COLORS,
+  BACK_GEARS,
+  BOTTOM_COLORS,
+  EYE_COLORS,
+  getAccessoriesFor,
+  getLookbooksFor,
+  HAIR_COLORS,
+  OUTFITS,
+  SHOE_COLORS,
+  SKIN_TONES,
+  TOP_COLORS,
+  type ColorOption
+} from '../../world/avatarCatalog';
 
 interface AvatarCustomizerModalProps {
   profile: AvatarProfile;
   onSave: (next: AvatarProfile) => void;
+  onSwitchAccount?: () => void;
   onClose: () => void;
 }
 
-type CustomizerTab = 'hair' | 'outfit' | 'gear';
-
-const TOP_COLORS = [
-  { name: '딸기우유', color: '#FF9EBB' },
-  { name: '민트마카롱', color: '#9BE3C8' },
-  { name: '라벤더', color: '#C9B6F2' },
-  { name: '스카이블루', color: '#93C5FD' },
-  { name: '피치소다', color: '#FFB396' },
-  { name: '크림아이보리', color: '#F5EFE6' },
-  { name: '미드나잇', color: '#334155' },
-  { name: '버터옐로우', color: '#FDE68A' }
-];
-
-const HAIR_COLORS = [
-  { name: '체스넛', color: '#5B3D32' },
-  { name: '애쉬블론드', color: '#E5C07B' },
-  { name: '미드나잇', color: '#1E293B' },
-  { name: '로즈핑크', color: '#F472B6' },
-  { name: '라벤더실버', color: '#C4B5FD' },
-  { name: '카라멜', color: '#B45309' },
-  { name: '다크에스프레소', color: '#3B2822' },
-  { name: '민트애쉬', color: '#6EE7B7' }
-];
-
-const EYE_COLORS = [
-  { name: '오션블루', color: '#3B82F6' },
-  { name: '딥헤이즐', color: '#78350F' },
-  { name: '에메랄드', color: '#10B981' },
-  { name: '바이올렛', color: '#8B5CF6' },
-  { name: '앰버골드', color: '#F59E0B' },
-  { name: '차콜', color: '#334155' }
-];
-
-const BOTTOM_COLORS = [
-  { name: '워싱데님', color: '#3B526B' },
-  { name: '다크차콜', color: '#1E293B' },
-  { name: '크림치노', color: '#E7E5E4' },
-  { name: '모카브라운', color: '#6D4C3D' },
-  { name: '파스텔민트', color: '#6EE7B7' },
-  { name: '로즈핑크', color: '#F9A8D4' }
-];
-
-const SHOE_COLORS = [
-  { name: '모카레더', color: '#5C4033' },
-  { name: '화이트', color: '#F8FAFC' },
-  { name: '블랙', color: '#1E293B' },
-  { name: '체리버건디', color: '#9F1239' },
-  { name: '스카이블루', color: '#38BDF8' }
-];
-
-const ACCESSORIES: { id: AccessoryType; label: string; emoji: string }[] = [
-  { id: 'none', label: '없음', emoji: '✨' },
-  { id: 'ribbon', label: '리본 핀', emoji: '🎀' },
-  { id: 'cat-ears', label: '고양이 귀', emoji: '🐱' },
-  { id: 'star-pin', label: '별빛 핀', emoji: '⭐' },
-  { id: 'headphones', label: '헤드폰', emoji: '🎧' },
-  { id: 'beret', label: '베레모', emoji: '🎨' },
-  { id: 'glasses', label: '동글 안경', emoji: '👓' }
-];
-
-const BACK_GEARS: { id: BackGearType; label: string; emoji: string }[] = [
-  { id: 'none', label: '없음', emoji: '✖️' },
-  { id: 'backpack', label: '미니 백팩', emoji: '🎒' },
-  { id: 'wings', label: '천사 날개', emoji: '🪽' }
-];
-
-interface StylePreset {
-  name: string;
-  color: string;
-  hairColor: string;
-  bottomColor: string;
-  shoeColor: string;
-  eyeColor: string;
-  accessory: AccessoryType;
-  backGear: BackGearType;
-}
-
-const STYLE_PRESETS: StylePreset[] = [
-  {
-    name: '✨ 캠퍼스 룩',
-    color: '#FF9EBB',
-    hairColor: '#5B3D32',
-    bottomColor: '#3B526B',
-    shoeColor: '#F8FAFC',
-    eyeColor: '#78350F',
-    accessory: 'ribbon',
-    backGear: 'backpack'
-  },
-  {
-    name: '🎧 시티 힙스터',
-    color: '#93C5FD',
-    hairColor: '#1E293B',
-    bottomColor: '#1E293B',
-    shoeColor: '#F8FAFC',
-    eyeColor: '#3B82F6',
-    accessory: 'headphones',
-    backGear: 'none'
-  },
-  {
-    name: '🎨 파리 아틀리에',
-    color: '#F5EFE6',
-    hairColor: '#B45309',
-    bottomColor: '#6D4C3D',
-    shoeColor: '#5C4033',
-    eyeColor: '#10B981',
-    accessory: 'beret',
-    backGear: 'none'
-  },
-  {
-    name: '🪽 스타라이트 요정',
-    color: '#C9B6F2',
-    hairColor: '#E5C07B',
-    bottomColor: '#E7E5E4',
-    shoeColor: '#F8FAFC',
-    eyeColor: '#8B5CF6',
-    accessory: 'star-pin',
-    backGear: 'wings'
-  }
-];
+type CustomizerTab = 'lookbook' | 'hair' | 'outfit' | 'gear';
 
 function ColorSwatchGrid({
   items,
   selected,
   onSelect
 }: {
-  items: { name: string; color: string }[];
+  items: ColorOption[];
   selected: string;
   onSelect: (color: string) => void;
 }) {
   return (
     <div className="mt-1.5 grid grid-cols-4 gap-1.5">
-      {items.map((item) => (
-        <button
-          key={item.color}
-          type="button"
-          onClick={() => onSelect(item.color)}
-          className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border px-1.5 py-1.5 text-[10px] font-bold transition ${
-            selected.toLowerCase() === item.color.toLowerCase()
-              ? 'border-[#FF85A9] bg-[#FFEAF2] text-[#4A3B32] shadow-sm'
-              : 'border-[#F3E4DC] bg-white text-[#6B574C] hover:bg-[#FFF7F0]'
-          }`}
-        >
-          <span
-            className="h-4 w-4 rounded-full border border-black/10 shadow-sm"
-            style={{ backgroundColor: item.color }}
-          />
-          <span className="max-w-full truncate">{item.name}</span>
-        </button>
-      ))}
+      {items.map((item) => {
+        const active = selected.toLowerCase() === item.color.toLowerCase();
+        return (
+          <button
+            key={item.color}
+            type="button"
+            onClick={() => onSelect(item.color)}
+            className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border px-1.5 py-2 text-[10px] font-semibold transition ${
+              active
+                ? 'border-[#FF85A9] bg-[#FFF0F5] text-[#3A2D28] shadow-sm'
+                : 'border-[#F1E4DC] bg-white/85 text-[#7D6B63] hover:bg-[#FFF8F4]'
+            }`}
+          >
+            <span
+              className="h-4 w-4 rounded-full border border-black/10 shadow-sm"
+              style={{ backgroundColor: item.color }}
+            />
+            <span className="max-w-full truncate">{item.name}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustomizerModalProps) {
-  const [tab, setTab] = useState<CustomizerTab>('hair');
+export function AvatarCustomizerModal({
+  profile,
+  onSave,
+  onSwitchAccount,
+  onClose
+}: AvatarCustomizerModalProps) {
+  const [tab, setTab] = useState<CustomizerTab>('lookbook');
+  const [characterType, setCharacterType] = useState<CharacterType>(profile.characterType ?? 'girl');
   const [nickname, setNickname] = useState(profile.nickname);
+  const [bio, setBio] = useState(profile.bio ?? '');
   const [color, setColor] = useState(profile.color);
+  const [skinColor, setSkinColor] = useState(profile.skinColor ?? '#EED0BE');
   const [hairColor, setHairColor] = useState(profile.hairColor ?? '#5B3D32');
   const [bottomColor, setBottomColor] = useState(profile.bottomColor ?? '#3B526B');
   const [shoeColor, setShoeColor] = useState(profile.shoeColor ?? '#5C4033');
   const [eyeColor, setEyeColor] = useState(profile.eyeColor ?? '#3B82F6');
+  const [auraColor, setAuraColor] = useState(profile.auraColor ?? profile.color);
   const [accessory, setAccessory] = useState<AccessoryType>(profile.accessory);
   const [backGear, setBackGear] = useState<BackGearType>(profile.backGear ?? 'none');
+  const [outfit, setOutfit] = useState<OutfitType>(profile.outfit ?? 'none');
+
+  const group = getCharacterGroup(characterType);
+  const isAnimal = group === 'animal';
+  const lookbooks = getLookbooksFor(characterType);
+  const accessories = getAccessoriesFor(characterType);
+  const groupLabel = group === 'girl' ? '여자' : group === 'boy' ? '남자' : '동물 친구';
 
   const draftProfile: AvatarProfile = {
     ...profile,
+    characterType,
     nickname: nickname.trim() || '멜로우',
+    bio: bio.trim(),
     color,
+    skinColor,
     hairColor,
     bottomColor,
     shoeColor,
     eyeColor,
+    auraColor,
     accessory,
-    backGear
+    backGear,
+    outfit
   };
 
-  const applyPreset = (p: StylePreset) => {
-    setColor(p.color);
-    setHairColor(p.hairColor);
-    setBottomColor(p.bottomColor);
-    setShoeColor(p.shoeColor);
-    setEyeColor(p.eyeColor);
-    setAccessory(p.accessory);
-    setBackGear(p.backGear);
+  const handleSelectCharacter = (nextType: CharacterType) => {
+    const updated = applyCharacterSelection(draftProfile, nextType);
+    setCharacterType(nextType);
+    setColor(updated.color);
+    if (updated.skinColor) setSkinColor(updated.skinColor);
+    if (updated.hairColor) setHairColor(updated.hairColor);
+    if (updated.bottomColor) setBottomColor(updated.bottomColor);
+    if (updated.shoeColor) setShoeColor(updated.shoeColor);
+    if (updated.eyeColor) setEyeColor(updated.eyeColor);
+    if (updated.auraColor) setAuraColor(updated.auraColor);
+    setAccessory(updated.accessory);
+    setBackGear(updated.backGear ?? 'none');
+    setOutfit(updated.outfit ?? 'none');
+  };
+
+  const applyLookbook = (lookId: string) => {
+    const found = lookbooks.find((l) => l.id === lookId);
+    if (!found) return;
+    // Colours a lookbook does not define (fur and eyes of animals) stay as they are
+    const next = applyLookbookToProfile(draftProfile, found);
+    setColor(next.color);
+    setSkinColor(next.skinColor ?? skinColor);
+    setHairColor(next.hairColor ?? hairColor);
+    setBottomColor(next.bottomColor ?? bottomColor);
+    setShoeColor(next.shoeColor ?? shoeColor);
+    setEyeColor(next.eyeColor ?? eyeColor);
+    setAuraColor(next.auraColor ?? next.color);
+    setAccessory(next.accessory);
+    setBackGear(next.backGear ?? 'none');
+    setOutfit(next.outfit ?? 'none');
   };
 
   const randomizeLook = () => {
     const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)]!;
-    setColor(pick(TOP_COLORS).color);
-    setHairColor(pick(HAIR_COLORS).color);
+    const nextTop = pick(TOP_COLORS).color;
+    setColor(nextTop);
+    // Animals keep their fur, ear and eye colours: only the clothes are shuffled
+    if (!isAnimal) {
+      setSkinColor(pick(SKIN_TONES).color);
+      setHairColor(pick(HAIR_COLORS).color);
+      setEyeColor(pick(EYE_COLORS).color);
+    }
     setBottomColor(pick(BOTTOM_COLORS).color);
     setShoeColor(pick(SHOE_COLORS).color);
-    setEyeColor(pick(EYE_COLORS).color);
-    setAccessory(pick(ACCESSORIES).id);
+    setAuraColor(pick(AURA_COLORS).color);
+    setAccessory(pick(accessories).id);
     setBackGear(pick(BACK_GEARS).id);
+    setOutfit(Math.random() < 0.5 ? 'none' : pick(OUTFITS).id);
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-3 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#181326]/45 p-3 backdrop-blur-md sm:p-5"
       onClick={onClose}
     >
       <div
-        className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-3xl border-2 border-white bg-[#FFFDF9] p-4 shadow-2xl sm:p-6"
+        className="app-glass-light max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-[30px] p-4 sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-[#FF85A9]" />
-            <h2 className="text-base font-extrabold text-[#4A3B32] sm:text-lg">
-              나만의 3D 아바타 드레스룸
-            </h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF9EBB] to-[#C9B6F2] text-white shadow-sm">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold tracking-tight text-[#3A2D28] sm:text-lg">
+                마이 아바타 스튜디오
+              </h2>
+              {profile.loginId && (
+                <p className="text-[11px] font-medium text-[#8C776E]">
+                  아이디 @{profile.loginId}
+                </p>
+              )}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="cursor-pointer rounded-full bg-[#FFEAF2] p-1.5 text-[#C95A82] hover:bg-[#FFD6E6]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+
+          <div className="flex items-center gap-1.5">
+            {onSwitchAccount && (
+              <button
+                type="button"
+                onClick={onSwitchAccount}
+                className="flex cursor-pointer items-center gap-1 rounded-full border border-[#F0DFD6] bg-white/85 px-3 py-1.5 text-[11px] font-bold text-[#7D6B63] hover:bg-[#FFF5F0]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>계정 전환</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="닫기"
+              className="cursor-pointer rounded-full bg-[#FFEAF2] p-2 text-[#C94B77] hover:bg-[#FFD6E6]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Main Split Layout: Live 3D Stage + Customization Tabs */}
-        <div className="mt-4 grid gap-4 md:grid-cols-[240px_1fr]">
-          {/* Left: Live 360 Rotating 3D Dressing Preview */}
-          <div className="flex flex-col gap-2">
-            <div className="relative h-60 w-full overflow-hidden rounded-2xl border border-[#F3E4DC] bg-gradient-to-b from-[#E0F2FE] via-[#FFF7F0] to-[#FDE2E8] shadow-inner md:h-72">
-              <Canvas
-                camera={{ position: [0, 0.14, 2.55], fov: 40 }}
-                dpr={[1, 1.5]}
-                gl={{ antialias: true, preserveDrawingBuffer: true }}
-              >
-                <hemisphereLight args={['#FFFDF9', '#FDE2E8', 1.55]} />
-                <directionalLight position={[1.2, 2.4, 3.2]} intensity={1.15} color="#FFF8F0" />
-                <pointLight position={[-1.8, 1.2, 2.2]} intensity={0.65} color="#FFE4E6" />
-                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.82, 0]}>
-                  <circleGeometry args={[0.72, 32]} />
-                  <meshStandardMaterial color="#FFFDF9" roughness={0.55} />
-                </mesh>
-                <Suspense fallback={null}>
-                  <PastelAvatar
-                    profile={draftProfile}
-                    position={[0, -0.8, 0]}
-                    hideAuraRing
-                    hideLabels
-                  />
-                </Suspense>
-                <OrbitControls
-                  enableZoom={false}
-                  enablePan={false}
-                  autoRotate
-                  autoRotateSpeed={1.6}
-                  minPolarAngle={Math.PI * 0.36}
-                  maxPolarAngle={Math.PI * 0.48}
-                  target={[0, 0.04, 0]}
-                />
-              </Canvas>
-              <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-950/60 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
-                드래그해 360° 돌려보기
-              </span>
-            </div>
+        {/* Main Split Layout */}
+        <div className="mt-4 grid gap-4 md:grid-cols-[248px_1fr]">
+          {/* Left: Live 3D Stage */}
+          <div className="flex flex-col gap-2.5">
+            <AvatarStagePreview profile={draftProfile} heightClass="h-60 md:h-72" />
 
             <button
               type="button"
               onClick={randomizeLook}
-              className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-[#F0DCD2] bg-[#FFF7F0] py-2 text-xs font-bold text-[#4A3B32] transition hover:bg-[#FFEAF2]"
+              className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-[#F0DCD2] bg-white/90 py-2.5 text-xs font-bold text-[#3A2D28] transition hover:bg-[#FFF0F5]"
             >
               <Dices className="h-3.5 w-3.5 text-[#FF85A9]" />
-              랜덤 코디 뽑기
+              오늘의 랜덤 코디
             </button>
-
-            <div className="grid grid-cols-2 gap-1">
-              {STYLE_PRESETS.map((preset) => (
-                <button
-                  key={preset.name}
-                  type="button"
-                  onClick={() => applyPreset(preset)}
-                  className="cursor-pointer truncate rounded-xl border border-[#F3E4DC] bg-white px-2 py-1.5 text-[10px] font-bold text-[#6B574C] hover:border-[#FF9EBB] hover:bg-[#FFEAF2]"
-                >
-                  {preset.name}
-                </button>
-              ))}
-            </div>
           </div>
 
-          {/* Right: Nickname + Categorized Tabs */}
+          {/* Right: Identity & Tabs */}
           <div className="flex flex-col gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-[#7B6559]">닉네임</label>
-              <input
-                type="text"
-                maxLength={14}
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                className="mt-1 w-full rounded-2xl border border-[#F0DCD2] bg-[#FFF7F0] px-3.5 py-2 text-sm font-semibold text-[#4A3B32] outline-none focus:border-[#FF9EBB]"
-                placeholder="내 닉네임 입력"
-              />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <label className="block text-[11px] font-bold text-[#7D6B63]">닉네임</label>
+                <input
+                  type="text"
+                  maxLength={16}
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  className="mt-1 w-full rounded-2xl border border-[#EFE2DA] bg-white/90 px-3.5 py-2 text-sm font-semibold text-[#3A2D28] outline-none focus:border-[#FF9EBB]"
+                  placeholder="내 닉네임 입력"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#7D6B63]">한 줄 무드</label>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  className="mt-1 w-full rounded-2xl border border-[#EFE2DA] bg-white/90 px-3.5 py-2 text-sm font-medium text-[#3A2D28] outline-none focus:border-[#FF9EBB]"
+                  placeholder="예: 오늘 밤 카공 중 ☕"
+                />
+              </div>
             </div>
 
             {/* Category Tabs */}
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-[#F5EAE3] p-1">
+            <div className="grid grid-cols-4 gap-1 rounded-2xl bg-[#F4EAE4] p-1">
               {[
-                { id: 'hair' as CustomizerTab, label: '💇 헤어 · 눈' },
-                { id: 'outfit' as CustomizerTab, label: '👕 상하의 · 신발' },
-                { id: 'gear' as CustomizerTab, label: '🎀 악세사리' }
+                { id: 'lookbook' as CustomizerTab, label: '✨ 캐릭터·룩북' },
+                { id: 'hair' as CustomizerTab, label: '💇 헤어·털·톤' },
+                { id: 'outfit' as CustomizerTab, label: '👗 코디' },
+                { id: 'gear' as CustomizerTab, label: '🎀 소품' }
               ].map((item) => (
                 <button
                   key={item.id}
@@ -328,8 +272,8 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
                   onClick={() => setTab(item.id)}
                   className={`cursor-pointer rounded-xl py-1.5 text-[11px] font-bold transition ${
                     tab === item.id
-                      ? 'bg-white text-[#4A3B32] shadow-sm'
-                      : 'text-[#7B6559] hover:text-[#4A3B32]'
+                      ? 'bg-white text-[#3A2D28] shadow-sm'
+                      : 'text-[#7D6B63] hover:text-[#3A2D28]'
                   }`}
                 >
                   {item.label}
@@ -337,14 +281,69 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
               ))}
             </div>
 
+            {tab === 'lookbook' && (
+              <div className="space-y-3">
+                <div className="rounded-2xl border border-[#F1E4DC] bg-white/60 p-3">
+                  <span className="mb-1.5 block text-[11px] font-bold text-[#3A2D28]">
+                    캐릭터 타입 (여자 · 남자 · 동물)
+                  </span>
+                  <CharacterPicker
+                    selected={characterType}
+                    onSelect={handleSelectCharacter}
+                  />
+                </div>
+
+                <div>
+                  <span className="block text-[11px] font-bold text-[#7D6B63]">
+                    원클릭 감성 룩북 · {groupLabel} 전용
+                  </span>
+                  <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {lookbooks.map((look) => (
+                    <button
+                      key={look.id}
+                      type="button"
+                      onClick={() => applyLookbook(look.id)}
+                      className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#EFE2DA] bg-white/90 px-3.5 py-2.5 text-left transition hover:border-[#FF85A9] hover:bg-[#FFF5F8]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="text-lg">{look.emoji}</span>
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold text-[#3A2D28]">{look.name}</div>
+                          <div className="truncate text-[10px] font-medium text-[#8C776E]">{look.mood}</div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 -space-x-1">
+                        {[look.color, look.hairColor ?? look.bottomColor, look.auraColor].map((c, idx) => (
+                          <span
+                            key={idx}
+                            className="h-4 w-4 rounded-full border border-white shadow-sm"
+                            style={{ backgroundColor: c }}
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {tab === 'hair' && (
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#7B6559]">헤어 컬러</label>
+                  <label className="block text-[11px] font-bold text-[#7D6B63]">
+                    {isAnimal ? '포인트 컬러 (귀 안쪽 · 배 · 발)' : '피부 톤'}
+                  </label>
+                  <ColorSwatchGrid items={SKIN_TONES} selected={skinColor} onSelect={setSkinColor} />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#7D6B63]">
+                    {isAnimal ? '털 컬러' : '헤어 컬러'}
+                  </label>
                   <ColorSwatchGrid items={HAIR_COLORS} selected={hairColor} onSelect={setHairColor} />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#7B6559]">눈동자 컬러</label>
+                  <label className="block text-[11px] font-bold text-[#7D6B63]">눈동자 컬러</label>
                   <ColorSwatchGrid items={EYE_COLORS} selected={eyeColor} onSelect={setEyeColor} />
                 </div>
               </div>
@@ -353,8 +352,28 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
             {tab === 'outfit' && (
               <div className="space-y-3">
                 <div>
+                  <label className="block text-[11px] font-bold text-[#7D6B63]">컨셉 의상</label>
+                  <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                    {OUTFITS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setOutfit(item.id)}
+                        className={`cursor-pointer truncate rounded-2xl border px-2 py-2 text-[11px] font-bold transition ${
+                          outfit === item.id
+                            ? 'border-[#FF85A9] bg-[#FFF0F5] text-[#3A2D28]'
+                            : 'border-[#F1E4DC] bg-white/85 text-[#7D6B63] hover:bg-[#FFF8F4]'
+                        }`}
+                      >
+                        <span className="mr-1">{item.emoji}</span>
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-[#7B6559]">상의 티셔츠 컬러</label>
+                    <label className="text-[11px] font-bold text-[#7D6B63]">상의 컬러</label>
                     <input
                       type="color"
                       aria-label="직접 색상 선택"
@@ -366,12 +385,18 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
                   <ColorSwatchGrid items={TOP_COLORS} selected={color} onSelect={setColor} />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#7B6559]">하의 쇼츠 컬러</label>
+                  <label className="block text-[11px] font-bold text-[#7D6B63]">하의 컬러</label>
                   <ColorSwatchGrid items={BOTTOM_COLORS} selected={bottomColor} onSelect={setBottomColor} />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#7B6559]">신발 컬러</label>
-                  <ColorSwatchGrid items={SHOE_COLORS} selected={shoeColor} onSelect={setShoeColor} />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#7D6B63]">신발</label>
+                    <ColorSwatchGrid items={SHOE_COLORS} selected={shoeColor} onSelect={setShoeColor} />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#7D6B63]">바닥 아우라</label>
+                    <ColorSwatchGrid items={AURA_COLORS} selected={auraColor} onSelect={setAuraColor} />
+                  </div>
                 </div>
               </div>
             )}
@@ -379,19 +404,26 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
             {tab === 'gear' && (
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#7B6559]">머리 · 얼굴 착용 아이템</label>
-                  <div className="mt-1.5 grid grid-cols-4 gap-1.5">
-                    {ACCESSORIES.map((acc) => (
+                  <label className="block text-[11px] font-bold text-[#7D6B63]">
+                    헤어 &amp; 페이스 포인트
+                  </label>
+                  <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                    {accessories.map((acc) => (
                       <button
                         key={acc.id}
                         type="button"
                         onClick={() => setAccessory(acc.id)}
-                        className={`cursor-pointer rounded-xl border px-2 py-2 text-[11px] font-bold transition ${
+                        className={`relative cursor-pointer rounded-2xl border px-1.5 py-2 text-[10px] font-bold transition ${
                           accessory === acc.id
-                            ? 'border-[#FF85A9] bg-[#FFEAF2] text-[#4A3B32]'
-                            : 'border-[#F3E4DC] bg-white text-[#6B574C] hover:bg-[#FFF7F0]'
+                            ? 'border-[#FF85A9] bg-[#FFF0F5] text-[#3A2D28]'
+                            : 'border-[#F1E4DC] bg-white/85 text-[#7D6B63] hover:bg-[#FFF8F4]'
                         }`}
                       >
+                        {acc.tag && (
+                          <span className="absolute -top-1.5 right-1 rounded-full bg-[#FF85A9] px-1.5 py-0 text-[8px] text-white">
+                            {acc.tag}
+                          </span>
+                        )}
                         <div className="text-base">{acc.emoji}</div>
                         <div className="mt-0.5 truncate">{acc.label}</div>
                       </button>
@@ -400,17 +432,17 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-[#7B6559]">등 장식 (백팩 · 날개)</label>
+                  <label className="block text-[11px] font-bold text-[#7D6B63]">백 &amp; 윙 아이템</label>
                   <div className="mt-1.5 grid grid-cols-3 gap-2">
                     {BACK_GEARS.map((g) => (
                       <button
                         key={g.id}
                         type="button"
                         onClick={() => setBackGear(g.id)}
-                        className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        className={`cursor-pointer rounded-2xl border px-3 py-2 text-xs font-bold transition ${
                           backGear === g.id
-                            ? 'border-[#FF85A9] bg-[#FFEAF2] text-[#4A3B32]'
-                            : 'border-[#F3E4DC] bg-white text-[#6B574C] hover:bg-[#FFF7F0]'
+                            ? 'border-[#FF85A9] bg-[#FFF0F5] text-[#3A2D28]'
+                            : 'border-[#F1E4DC] bg-white/85 text-[#7D6B63] hover:bg-[#FFF8F4]'
                         }`}
                       >
                         <span className="mr-1">{g.emoji}</span>
@@ -425,11 +457,11 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
         </div>
 
         {/* Footer Actions */}
-        <div className="mt-5 flex justify-end gap-2 border-t border-[#F3E4DC] pt-3">
+        <div className="mt-5 flex justify-end gap-2 border-t border-[#EFE2DA] pt-3">
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-2xl bg-[#F5EAE3] px-4 py-2 text-xs font-bold text-[#6B574C]"
+            className="cursor-pointer rounded-2xl bg-[#F4EAE4] px-4 py-2 text-xs font-bold text-[#7D6B63]"
           >
             취소
           </button>
@@ -439,9 +471,9 @@ export function AvatarCustomizerModal({ profile, onSave, onClose }: AvatarCustom
               onSave(draftProfile);
               onClose();
             }}
-            className="cursor-pointer rounded-2xl bg-[#FF9EBB] px-6 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#FF85A9]"
+            className="cursor-pointer rounded-2xl bg-gradient-to-r from-[#FF85A9] to-[#B794F4] px-6 py-2 text-xs font-bold text-white shadow-sm hover:brightness-105"
           >
-            코디 적용하기
+            코디 저장하기
           </button>
         </div>
       </div>

@@ -16,7 +16,13 @@ export class PlayerState extends Schema {
   @type('number') y = 0;
   @type('number') z = 4;
   @type('number') rotationY = 0;
+  @type('string') poseMode = 'stand';
+  @type('number') seatHeight = 0.45;
+  /** Which space the player is in: the plaza or one of the interiors. x/y/z are local to it. */
+  @type('string') zone = 'plaza';
 }
+
+const PLAYER_ZONES = new Set(['plaza', 'study', 'cinema', 'arcade', 'cafe', 'karaoke']);
 
 export class KaraokeQueueItemState extends Schema {
   @type('string') id = '';
@@ -47,6 +53,8 @@ export interface JoinOptions {
 interface MovePayload {
   x: number;
   z: number;
+  /** Height above the floor (raised seats inside interiors). Absent means on the floor. */
+  y?: number;
   rotationY?: number;
 }
 
@@ -80,7 +88,37 @@ interface DoodleStrokePayload {
 
 const ALLOWED_EMOJIS = new Set(['❤️', '✨', '👏', '💃', '☕', '🎤']);
 
+/** Generous for a friends-only town, but stops one invite link from filling server memory. */
+export const MAX_TOWN_CLIENTS = 50;
+export const MAX_KARAOKE_QUEUE = 50;
+/** Chat / emoji / dice / doodle budget per client inside one window. */
+const BURST_WINDOW_MS = 3000;
+const BURST_LIMITS = { chat: 8, emoji: 12, dice: 6, doodle: 400 } as const;
+
+function clampUnit(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.max(0, Math.min(1, value));
+}
+
 export class TownRoom extends Room<TownState> {
+  maxClients = MAX_TOWN_CLIENTS;
+
+  private burstCounters = new Map<string, { windowStart: number; count: number }>();
+
+  /** Returns false when the client already used up its budget for this kind of message. */
+  private allowBurst(sessionId: string, kind: keyof typeof BURST_LIMITS): boolean {
+    const key = `${kind}:${sessionId}`;
+    const now = Date.now();
+    const entry = this.burstCounters.get(key);
+    if (!entry || now - entry.windowStart >= BURST_WINDOW_MS) {
+      this.burstCounters.set(key, { windowStart: now, count: 1 });
+      return true;
+    }
+    if (entry.count >= BURST_LIMITS[kind]) return false;
+    entry.count += 1;
+    return true;
+  }
+
   private findClient(sessionId: string): Client | undefined {
     return this.clients.find((c) => c.sessionId === sessionId);
   }
@@ -97,6 +135,10 @@ export class TownRoom extends Room<TownState> {
       if (!player || !payload) return;
       player.x = clampCoord(payload.x);
       player.z = clampCoord(payload.z);
+      player.y =
+        typeof payload.y === 'number' && Number.isFinite(payload.y)
+          ? Math.max(0, Math.min(3, payload.y))
+          : 0;
       if (typeof payload.rotationY === 'number' && Number.isFinite(payload.rotationY)) {
         player.rotationY = payload.rotationY;
       }
@@ -115,8 +157,25 @@ export class TownRoom extends Room<TownState> {
         player.accessory = payload.accessory.slice(0, 24);
       }
       if (typeof payload.appearanceJson === 'string') {
-        player.appearanceJson = payload.appearanceJson.slice(0, 256);
+        player.appearanceJson = payload.appearanceJson.slice(0, 512);
       }
+    });
+
+    this.bindMessage<{ poseMode?: string; seatHeight?: number }>('pose', (client, payload) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player || !payload) return;
+      const mode = payload.poseMode;
+      player.poseMode =
+        mode === 'lounge-seated' || mode === 'study-seated' ? mode : 'stand';
+      if (typeof payload.seatHeight === 'number' && Number.isFinite(payload.seatHeight)) {
+        player.seatHeight = Math.max(0.25, Math.min(0.85, payload.seatHeight));
+      }
+    });
+
+    this.bindMessage<string>('zone', (client, zone) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player) return;
+      player.zone = typeof zone === 'string' && PLAYER_ZONES.has(zone) ? zone : 'plaza';
     });
 
     this.bindMessage<string>('status', (client, badge) => {
@@ -135,6 +194,7 @@ export class TownRoom extends Room<TownState> {
       const player = this.state.players.get(client.sessionId);
       const clean = sanitizeChatText(text);
       if (!player || !clean) return;
+      if (!this.allowBurst(client.sessionId, 'chat')) return;
       this.broadcast('chat', {
         sessionId: client.sessionId,
         nickname: player.nickname,
@@ -145,6 +205,7 @@ export class TownRoom extends Room<TownState> {
 
     this.bindMessage<string>('emoji', (client, emoji) => {
       if (typeof emoji !== 'string') return;
+      if (!this.allowBurst(client.sessionId, 'emoji')) return;
       const clean = ALLOWED_EMOJIS.has(emoji) ? emoji : emoji.slice(0, 4);
       this.broadcast('emoji', {
         sessionId: client.sessionId,
@@ -196,7 +257,7 @@ export class TownRoom extends Room<TownState> {
 
       if (!this.state.karaokeCurrent.id) {
         this.state.karaokeCurrent = item;
-      } else {
+      } else if (this.state.karaokeQueue.length < MAX_KARAOKE_QUEUE) {
         this.state.karaokeQueue.push(item);
       }
     });
@@ -217,6 +278,7 @@ export class TownRoom extends Room<TownState> {
     this.bindMessage<unknown>('roll_dice', (client) => {
       const player = this.state.players.get(client.sessionId);
       if (!player) return;
+      if (!this.allowBurst(client.sessionId, 'dice')) return;
       const value = Math.floor(Math.random() * 6) + 1;
       this.broadcast('dice', {
         sessionId: client.sessionId,
@@ -242,13 +304,20 @@ export class TownRoom extends Room<TownState> {
     });
 
     // Mini-game 3: Collaborative Doodle Whiteboard
-    this.bindMessage<DoodleStrokePayload>('doodle_stroke', (_client, stroke) => {
-      if (!stroke || typeof stroke.x1 !== 'number') return;
+    this.bindMessage<DoodleStrokePayload>('doodle_stroke', (client, stroke) => {
+      if (!stroke) return;
+      const x1 = clampUnit(stroke.x1);
+      const y1 = clampUnit(stroke.y1);
+      const x2 = clampUnit(stroke.x2);
+      const y2 = clampUnit(stroke.y2);
+      // Every coordinate must be a real number, otherwise NaN would reach all whiteboards
+      if (x1 === null || y1 === null || x2 === null || y2 === null) return;
+      if (!this.allowBurst(client.sessionId, 'doodle')) return;
       this.broadcast('doodle_stroke', {
-        x1: Math.max(0, Math.min(1, stroke.x1)),
-        y1: Math.max(0, Math.min(1, stroke.y1)),
-        x2: Math.max(0, Math.min(1, stroke.x2)),
-        y2: Math.max(0, Math.min(1, stroke.y2)),
+        x1,
+        y1,
+        x2,
+        y2,
         color: typeof stroke.color === 'string' ? stroke.color.slice(0, 16) : '#FF9EBB'
       });
     });
@@ -270,10 +339,12 @@ export class TownRoom extends Room<TownState> {
     const player = new PlayerState();
     player.id = client.sessionId;
     player.nickname = sanitizeNickname(options?.nickname);
-    player.avatarColor = typeof options?.avatarColor === 'string' ? options.avatarColor : '#FF9EBB';
-    player.accessory = typeof options?.accessory === 'string' ? options.accessory : 'ribbon';
+    player.avatarColor =
+      typeof options?.avatarColor === 'string' ? options.avatarColor.slice(0, 16) : '#FF9EBB';
+    player.accessory =
+      typeof options?.accessory === 'string' ? options.accessory.slice(0, 24) : 'ribbon';
     player.appearanceJson =
-      typeof options?.appearanceJson === 'string' ? options.appearanceJson.slice(0, 256) : '';
+      typeof options?.appearanceJson === 'string' ? options.appearanceJson.slice(0, 512) : '';
     player.statusBadge =
       typeof options?.statusBadge === 'string' ? options.statusBadge.slice(0, 28) : '🌸 산책 중';
     player.x = (Math.random() - 0.5) * 4;
@@ -283,5 +354,8 @@ export class TownRoom extends Room<TownState> {
 
   onLeave(client: Client): void {
     this.state.players.delete(client.sessionId);
+    for (const key of Array.from(this.burstCounters.keys())) {
+      if (key.endsWith(`:${client.sessionId}`)) this.burstCounters.delete(key);
+    }
   }
 }

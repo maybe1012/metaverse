@@ -123,9 +123,27 @@ const BUILDING_HALF_W = 2.35;
 const BUILDING_HALF_D = 2.05;
 export const ISLAND_WALK_RADIUS = 11.6;
 
+interface ObstacleCircle {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+const PLAZA_OBSTACLES: ObstacleCircle[] = [
+  { x: -3.2, z: 1.9, radius: 0.78 }, // Left lounge bench
+  { x: 3.2, z: 1.9, radius: 0.78 }, // Right lounge bench
+  { x: -3.2, z: -1.8, radius: 0.85 }, // Lounge sofa
+  { x: 3.4, z: -1.9, radius: 0.72 }, // Coffee cart
+  { x: -4.2, z: 3.9, radius: 0.85 }, // Shared viewscreen
+  { x: -2.55, z: 5.45, radius: 0.56 }, // South-west terrace table
+  { x: 2.55, z: 5.45, radius: 0.56 }, // South-east terrace table
+  { x: -3.39, z: 5.13, radius: 0.5 }, // South-west armchair
+  { x: 3.39, z: 5.13, radius: 0.5 } // South-east armchair
+];
+
 /**
  * Clamps coordinates inside the compact rooftop island bounds and resolves collisions
- * against the central lounge feature and the 5 building footprints.
+ * against the central lounge feature, plaza seating/props, and the 5 building footprints.
  */
 export function resolveWorldMovement(x: number, z: number): [number, number] {
   let [nx, nz] = clampWorldPosition(x, z);
@@ -145,6 +163,21 @@ export function resolveWorldMovement(x: number, z: number): [number, number] {
       const scale = FOUNTAIN_RADIUS / fDist;
       nx *= scale;
       nz *= scale;
+    }
+  }
+
+  for (const obs of PLAZA_OBSTACLES) {
+    const dx = nx - obs.x;
+    const dz = nz - obs.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < obs.radius) {
+      if (dist < 0.001) {
+        nz = obs.z + obs.radius;
+      } else {
+        const scale = obs.radius / dist;
+        nx = obs.x + dx * scale;
+        nz = obs.z + dz * scale;
+      }
     }
   }
 

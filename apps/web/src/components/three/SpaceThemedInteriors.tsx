@@ -5,9 +5,8 @@ import type { Group, Mesh } from 'three';
 import { ClampedOrbitControls } from './ClampedOrbitControls';
 import { DistinctCafePatron, type DistinctPatronPersona } from './DistinctCafePatron';
 import { IndoorPlayerRig, type IndoorTarget } from './IndoorPlayerRig';
-import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
+import type { AvatarProfile } from './PastelAvatar';
 import { usePbrTextureSet } from './usePbrMaterialProps';
-import type { RemotePlayer } from '../../lib/useTownMultiplayer';
 import type { IndoorBounds } from '../../world/movementMath';
 
 import { ARCADE_GAMES, type ArcadeGameId } from '../../games/stressGames';
@@ -15,7 +14,6 @@ import { ARCADE_GAMES, type ArcadeGameId } from '../../games/stressGames';
 export interface ThemedInteriorProps {
   profile: AvatarProfile;
   selfId: string;
-  remotePlayers: RemotePlayer[];
   bubbles: Record<string, string>;
   emojis: Record<string, string>;
   drink: string;
@@ -263,7 +261,6 @@ function ThemedRoomBase({
 export function CinemaInterior({
   profile,
   selfId,
-  remotePlayers,
   bubbles,
   emojis,
   drink,
@@ -274,7 +271,6 @@ export function CinemaInterior({
   onOpenFeatureModal
 }: ThemedInteriorProps) {
   const screenMatRef = useRef<Mesh>(null);
-  const friendsInCinema = remotePlayers.filter((p) => p.statusBadge.includes('영화'));
   const [walkTarget, setWalkTarget] = useState<IndoorTarget | null>(null);
   const seqRef = useRef(0);
 
@@ -421,6 +417,7 @@ export function CinemaInterior({
         initialPos={[0, 2.05]}
         initialRotY={Math.PI}
         initialSeated
+        seatPoseMode="lounge-seated"
         bounds={ROOM_BOUNDS}
         walkTarget={walkTarget}
         joystickRef={joystickRef}
@@ -432,29 +429,6 @@ export function CinemaInterior({
         voiceActive={voiceActive}
         hideAuraRing
       />
-
-      {friendsInCinema.slice(0, 2).map((f, idx) => (
-        <PastelAvatar
-          key={f.id}
-          profile={{
-            nickname: f.nickname,
-            color: f.avatarColor,
-            accessory: f.accessory,
-            hairColor: f.hairColor,
-            bottomColor: f.bottomColor,
-            shoeColor: f.shoeColor,
-            eyeColor: f.eyeColor,
-            backGear: f.backGear,
-            statusBadge: f.statusBadge
-          }}
-          position={[idx === 0 ? -0.65 : 0.65, 0, -0.35]}
-          rotationY={Math.PI}
-          poseMode="study-seated"
-          isMoving={false}
-          hideAuraRing
-          hideLabels={hideLabels}
-        />
-      ))}
     </ThemedRoomBase>
   );
 }
@@ -465,7 +439,6 @@ export function CinemaInterior({
 export function ArcadeInterior({
   profile,
   selfId,
-  remotePlayers,
   bubbles,
   emojis,
   drink,
@@ -476,14 +449,6 @@ export function ArcadeInterior({
   onOpenFeatureModal
 }: ThemedInteriorProps) {
   const haloRef = useRef<Group>(null);
-  const friendsInArcade = remotePlayers.filter(
-    (p) =>
-      p.statusBadge.includes('슈팅') ||
-      p.statusBadge.includes('게임') ||
-      p.statusBadge.includes('두더지') ||
-      p.statusBadge.includes('버블') ||
-      p.statusBadge.includes('오락실')
-  );
   const [walkTarget, setWalkTarget] = useState<IndoorTarget | null>(null);
   const seqRef = useRef(0);
 
@@ -666,29 +631,6 @@ export function ArcadeInterior({
         voiceActive={voiceActive}
         hideAuraRing
       />
-
-      {friendsInArcade.slice(0, 2).map((f, idx) => (
-        <PastelAvatar
-          key={f.id}
-          profile={{
-            nickname: f.nickname,
-            color: f.avatarColor,
-            accessory: f.accessory,
-            hairColor: f.hairColor,
-            bottomColor: f.bottomColor,
-            shoeColor: f.shoeColor,
-            eyeColor: f.eyeColor,
-            backGear: f.backGear,
-            statusBadge: f.statusBadge
-          }}
-          position={[idx === 0 ? -1.25 : 1.25, 0, -2.55]}
-          rotationY={Math.PI}
-          poseMode="study-seated"
-          isMoving={false}
-          hideAuraRing
-          hideLabels={hideLabels}
-        />
-      ))}
     </ThemedRoomBase>
   );
 }
@@ -699,7 +641,6 @@ export function ArcadeInterior({
 export function CafeInterior({
   profile,
   selfId,
-  remotePlayers,
   bubbles,
   emojis,
   drink,
@@ -709,9 +650,6 @@ export function CafeInterior({
   hideLabels,
   onOpenFeatureModal
 }: ThemedInteriorProps) {
-  const friendsInCafe = remotePlayers.filter(
-    (p) => p.statusBadge.includes('수다') || p.statusBadge.includes('카페')
-  );
   const macaronColors = ['#FF9EBB', '#9BE3C8', '#FDE68A', '#C9B6F2'];
   const [walkTarget, setWalkTarget] = useState<IndoorTarget | null>(null);
   const seqRef = useRef(0);
@@ -853,6 +791,7 @@ export function CafeInterior({
         profile={{ ...profile, statusBadge: '☕ 마카롱 카페' }}
         initialPos={[0, 1.6]}
         initialRotY={Math.PI}
+        seatPoseMode="lounge-seated"
         bounds={ROOM_BOUNDS}
         walkTarget={walkTarget}
         joystickRef={joystickRef}
@@ -864,29 +803,6 @@ export function CafeInterior({
         voiceActive={voiceActive}
         hideAuraRing
       />
-
-      {friendsInCafe.slice(0, 2).map((f, idx) => (
-        <PastelAvatar
-          key={f.id}
-          profile={{
-            nickname: f.nickname,
-            color: f.avatarColor,
-            accessory: f.accessory,
-            hairColor: f.hairColor,
-            bottomColor: f.bottomColor,
-            shoeColor: f.shoeColor,
-            eyeColor: f.eyeColor,
-            backGear: f.backGear,
-            statusBadge: f.statusBadge
-          }}
-          position={[idx === 0 ? -1.45 : 1.45, 0, 1.6]}
-          rotationY={Math.PI}
-          isMoving={false}
-          drink={f.drink}
-          hideAuraRing
-          hideLabels={hideLabels}
-        />
-      ))}
     </ThemedRoomBase>
   );
 }
@@ -897,7 +813,6 @@ export function CafeInterior({
 export function KaraokeInterior({
   profile,
   selfId,
-  remotePlayers,
   bubbles,
   emojis,
   drink,
@@ -909,9 +824,6 @@ export function KaraokeInterior({
 }: ThemedInteriorProps) {
   const discoBallRef = useRef<Group>(null);
   const eqRefs = useRef<(Mesh | null)[]>([]);
-  const friendsInKaraoke = remotePlayers.filter(
-    (p) => p.statusBadge.includes('열창') || p.statusBadge.includes('노래')
-  );
   const [walkTarget, setWalkTarget] = useState<IndoorTarget | null>(null);
   const seqRef = useRef(0);
 
@@ -1076,6 +988,7 @@ export function KaraokeInterior({
         initialPos={[0, -1.6]}
         initialRotY={0}
         initialElevationY={0.16}
+        seatPoseMode="lounge-seated"
         bounds={ROOM_BOUNDS}
         walkTarget={walkTarget}
         joystickRef={joystickRef}
@@ -1087,28 +1000,6 @@ export function KaraokeInterior({
         voiceActive={voiceActive}
         hideAuraRing
       />
-
-      {friendsInKaraoke.slice(0, 2).map((f, idx) => (
-        <PastelAvatar
-          key={f.id}
-          profile={{
-            nickname: f.nickname,
-            color: f.avatarColor,
-            accessory: f.accessory,
-            hairColor: f.hairColor,
-            bottomColor: f.bottomColor,
-            shoeColor: f.shoeColor,
-            eyeColor: f.eyeColor,
-            backGear: f.backGear,
-            statusBadge: f.statusBadge
-          }}
-          position={[idx === 0 ? -1.1 : 1.1, 0.16, -1.6]}
-          rotationY={0}
-          isMoving={false}
-          hideAuraRing
-          hideLabels={hideLabels}
-        />
-      ))}
     </ThemedRoomBase>
   );
 }

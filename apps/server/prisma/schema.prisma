@@ -9,19 +9,39 @@ datasource db {
 
 model UserProfile {
   id             String   @id @default(cuid())
+  loginId        String?  @unique
+  passwordHash   String   @default("")
+  hintQuestion   String   @default("")
+  hintAnswerHash String   @default("")
   nickname       String
+  bio            String   @default("")
   avatarColor    String   @default("#FF9EBB")
   accessory      String   @default("ribbon")
   appearanceJson String   @default("")
   createdAt      DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  updatedAt      DateTime @updatedAt
 
   studySessions    StudySession[]
   moviePreferences MoviePreference[]
   arcadeScores     ArcadeScore[]
   karaokeLogs      KaraokeSongLog[]
+  sessions         DeviceSession[]
 
   @@index([nickname])
+}
+
+model DeviceSession {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  deviceId  String   @default("")
+  lastSeen  DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([deviceId])
 }
 
 model StudySession {

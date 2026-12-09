@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { ensureUserProfile, prisma, sanitizeId } from '../db.js';
+import { ensureUserProfile, prisma } from '../db.js';
+import { resolveRequestUserId } from '../services/sessionAuth.js';
 
 export interface ArcadeScoreRecord {
   id: string;
@@ -78,7 +79,7 @@ export function createArcadeRouter(repo: ArcadeRepository = prismaArcadeRepo) {
         maxCombo?: unknown;
         enemiesDefeated?: unknown;
       };
-      const userId = sanitizeId(body.userId);
+      const userId = resolveRequestUserId(res, body.userId);
       const score = Number(body.score);
       if (!Number.isFinite(score) || score < 0 || score > 10_000_000) {
         res.status(400).json({ error: '유효한 점수를 입력해 주세요.' });

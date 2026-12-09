@@ -6,6 +6,7 @@ import {
   WORLD_LIMIT,
   ZONES
 } from './zones';
+import { findNearestSeatInGroup, PLAZA_SEATS } from './plazaSeats';
 
 describe('world zones', () => {
   it('defines all 5 requested metaverse spaces', () => {
@@ -18,9 +19,12 @@ describe('world zones', () => {
     expect(clampWorldPosition(3, -4)).toEqual([3, -4]);
   });
 
-  it('prevents walking into the central fountain or inside buildings', () => {
+  it('prevents walking into the central fountain, plaza benches, or buildings', () => {
     const [fx, fz] = resolveWorldMovement(0.5, 0.5);
     expect(Math.hypot(fx, fz)).toBeGreaterThanOrEqual(1.64);
+
+    const [bxBench, bzBench] = resolveWorldMovement(-3.2, 1.9);
+    expect(Math.hypot(bxBench - -3.2, bzBench - 1.9)).toBeGreaterThanOrEqual(0.77);
 
     const study = ZONES.find((z) => z.id === 'study')!;
     const [bx, bz] = resolveWorldMovement(study.position[0], study.position[2]);
@@ -42,5 +46,12 @@ describe('world zones', () => {
 
   it('returns null when standing at plaza center far from doors', () => {
     expect(findNearestZone(0, 4)).toBeNull();
+  });
+
+  it('defines plaza bench, sofa, and armchair seats with nearest seat lookup', () => {
+    expect(PLAZA_SEATS.length).toBeGreaterThanOrEqual(8);
+    const nearest = findNearestSeatInGroup('bench-left', -2.7, 2.1);
+    expect(nearest?.id).toBe('bench-left-2');
+    expect(nearest?.seatHeight).toBeGreaterThan(0.4);
   });
 });

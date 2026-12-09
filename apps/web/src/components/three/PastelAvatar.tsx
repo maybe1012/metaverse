@@ -1,6 +1,6 @@
 import { Suspense, forwardRef, useEffect, useMemo, useRef } from 'react';
 import { createPortal, useFrame } from '@react-three/fiber';
-import { Html, RoundedBox, useAnimations, useGLTF } from '@react-three/drei';
+import { Html, useAnimations, useGLTF } from '@react-three/drei';
 import {
   Color,
   Euler,
@@ -12,29 +12,61 @@ import {
   type Object3D
 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { StylizedCharacterAvatar } from './StylizedCharacters';
+import { BackWearable, HeadWearable, OutfitOverlay, type TorsoFit } from './AvatarWearables';
+import { getDrinkHeight, getLabelHeight } from '../../world/avatarBody';
+
+export type CharacterType =
+  | 'girl'
+  | 'girl-dress'
+  | 'girl-sporty'
+  | 'girl-bob'
+  | 'boy-hoodie'
+  | 'boy-cardigan'
+  | 'boy-cap'
+  | 'bunny'
+  | 'bear'
+  | 'cat'
+  | 'puppy'
+  | 'panda'
+  | 'lion';
 
 export type AccessoryType =
   | 'none'
   | 'ribbon'
+  | 'flower-clip'
+  | 'pearl-band'
+  | 'bunny-ears'
   | 'cat-ears'
   | 'star-pin'
   | 'headphones'
   | 'beret'
-  | 'glasses';
+  | 'glasses'
+  | 'chef-hat'
+  | 'army-cap'
+  | 'explorer-hat';
 
 export type BackGearType = 'none' | 'backpack' | 'wings';
-export type AvatarPoseMode = 'stand' | 'study-seated';
+/** Concept outfit layered over the plain top (apron, vest, collar...). */
+export type OutfitType = 'none' | 'chef' | 'painter' | 'military' | 'sailor' | 'overalls';
+export type AvatarPoseMode = 'stand' | 'study-seated' | 'lounge-seated';
 export type StudyMicroPhase = 'auto' | 'reading' | 'writing' | 'daydream' | 'sipping';
 
 export interface AvatarProfile {
+  characterType?: CharacterType;
   nickname: string;
+  loginId?: string;
+  bio?: string;
   color: string;
+  skinColor?: string;
   accessory: AccessoryType;
   hairColor?: string;
   bottomColor?: string;
   shoeColor?: string;
   eyeColor?: string;
+  auraColor?: string;
   backGear?: BackGearType;
+  outfit?: OutfitType;
   statusBadge?: string;
 }
 
@@ -51,6 +83,7 @@ interface PastelAvatarProps {
   hideLabels?: boolean;
   hairColor?: string;
   poseMode?: AvatarPoseMode;
+  seatHeight?: number;
   studyPhase?: StudyMicroPhase;
   phaseOffset?: number;
   hideAuraRing?: boolean;
@@ -60,9 +93,15 @@ const HVGIRL_MODEL_PATH = '/assets/models/HVGirl.glb';
 // Native skinned height of HVGirl.glb is ~23.41 units (minY ~= -0.027); scale to ~1.73m and seat soles at y = 0.
 const HVGIRL_SCALE = 0.074;
 const HVGIRL_GROUND_OFFSET_Y = 0.002;
-const SEATED_HIP_DROP_Y = -0.38;
+const SEATED_FORWARD_Z = 0.08;
 // Head & Spine2 bones carry cumulative 0.00074 world scale; multiplying attachments by 1351.35 restores meter scale.
 const BONE_TO_METER_SCALE = 1 / (0.01 * HVGIRL_SCALE);
+
+// Chest box of the classic girl in her Spine2 bone space (metres), used to drape concept outfits
+const CLASSIC_TORSO: TorsoFit = { width: 0.24, height: 0.4, depth: 0.235, centerY: -0.04, hipY: -0.21 };
+const CLASSIC_TORSO_SEATED: TorsoFit = { ...CLASSIC_TORSO, lapEnd: { y: -0.24, z: 0.3 } };
+// Her chest sits a little in front of the bone, so the outfit box is centred slightly forward
+const CLASSIC_TORSO_OFFSET_Z = 0.018 * BONE_TO_METER_SCALE;
 
 const _euler = new Euler();
 const _qDelta = new Quaternion();
@@ -97,187 +136,38 @@ function rotateBoneAvatarAxis(
   bone.quaternion.multiply(_qDelta);
 }
 
-function HeadWearable({
-  accessory,
-  accentColor
-}: {
-  accessory: AccessoryType;
-  accentColor: string;
-}) {
-  if (accessory === 'none') return null;
-
-  return (
-    <group scale={BONE_TO_METER_SCALE}>
-      {accessory === 'ribbon' && (
-        <group position={[0.088, 0.315, 0.045]} rotation={[0.15, 0.25, -0.38]}>
-          <mesh position={[-0.036, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-            <coneGeometry args={[0.032, 0.065, 10]} />
-            <meshStandardMaterial color={accentColor} roughness={0.4} />
-          </mesh>
-          <mesh position={[0.036, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
-            <coneGeometry args={[0.032, 0.065, 10]} />
-            <meshStandardMaterial color={accentColor} roughness={0.4} />
-          </mesh>
-          <mesh>
-            <sphereGeometry args={[0.018, 10, 10]} />
-            <meshStandardMaterial color="#FFFDF9" roughness={0.3} />
-          </mesh>
-        </group>
-      )}
-
-      {accessory === 'cat-ears' && (
-        <group position={[0, 0.375, 0.068]} rotation={[-0.08, 0, 0]}>
-          <mesh rotation={[0, 0, 0]}>
-            <torusGeometry args={[0.092, 0.009, 8, 24, Math.PI]} />
-            <meshStandardMaterial color="#1E293B" roughness={0.35} />
-          </mesh>
-          {[-0.058, 0.058].map((ex, i) => (
-            <group key={i} position={[ex, 0.09, 0]} rotation={[0.05, 0, ex < 0 ? 0.24 : -0.24]}>
-              <mesh castShadow>
-                <coneGeometry args={[0.036, 0.078, 4]} />
-                <meshStandardMaterial color="#1E293B" roughness={0.55} />
-              </mesh>
-              <mesh position={[0, -0.005, 0.014]}>
-                <coneGeometry args={[0.021, 0.05, 4]} />
-                <meshStandardMaterial color={accentColor} roughness={0.45} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      )}
-
-      {accessory === 'star-pin' && (
-        <group position={[0.088, 0.245, 0.105]} rotation={[0.1, 0.4, -0.35]}>
-          <mesh>
-            <octahedronGeometry args={[0.02, 0]} />
-            <meshStandardMaterial color="#FDE68A" emissive="#FBBF24" emissiveIntensity={0.85} metalness={0.5} roughness={0.2} />
-          </mesh>
-        </group>
-      )}
-
-      {accessory === 'headphones' && (
-        <group position={[0, 0.175, 0.052]}>
-          <mesh position={[0, 0.11, 0]}>
-            <torusGeometry args={[0.098, 0.012, 10, 26, Math.PI]} />
-            <meshStandardMaterial color="#F8FAFC" roughness={0.3} metalness={0.25} />
-          </mesh>
-          {[-0.096, 0.096].map((cx) => (
-            <mesh key={cx} position={[cx, 0.01, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-              <cylinderGeometry args={[0.04, 0.04, 0.03, 16]} />
-              <meshStandardMaterial color={accentColor} roughness={0.35} />
-            </mesh>
-          ))}
-        </group>
-      )}
-
-      {accessory === 'beret' && (
-        <group position={[-0.012, 0.39, 0.065]} rotation={[-0.12, 0, 0.22]}>
-          <mesh scale={[1.15, 0.42, 1.15]} castShadow>
-            <sphereGeometry args={[0.128, 22, 14]} />
-            <meshStandardMaterial color={accentColor} roughness={0.82} />
-          </mesh>
-          <mesh position={[0, 0.056, 0]}>
-            <cylinderGeometry args={[0.008, 0.01, 0.025, 8]} />
-            <meshStandardMaterial color="#4A3B32" roughness={0.7} />
-          </mesh>
-        </group>
-      )}
-
-      {accessory === 'glasses' && (
-        <group position={[0.005, 0.155, 0.135]} rotation={[-0.12, 0, 0]}>
-          {[-0.038, 0.038].map((gx) => (
-            <mesh key={gx} position={[gx, 0, 0]}>
-              <torusGeometry args={[0.026, 0.0042, 8, 20]} />
-              <meshStandardMaterial color="#B45309" metalness={0.75} roughness={0.2} />
-            </mesh>
-          ))}
-          <mesh position={[0, 0.006, 0]}>
-            <cylinderGeometry args={[0.003, 0.003, 0.028, 8]} />
-            <meshStandardMaterial color="#B45309" metalness={0.75} roughness={0.2} />
-          </mesh>
-        </group>
-      )}
-    </group>
-  );
-}
-
-function BackWearable({
-  backGear,
-  accentColor
-}: {
-  backGear: BackGearType;
-  accentColor: string;
-}) {
-  if (backGear === 'none') return null;
-
-  return (
-    <group scale={BONE_TO_METER_SCALE}>
-      {backGear === 'backpack' && (
-        <group position={[0, 0.02, -0.118]} rotation={[-0.06, 0, 0]}>
-          <RoundedBox args={[0.2, 0.24, 0.1]} radius={0.035} smoothness={4} castShadow>
-            <meshStandardMaterial color={accentColor} roughness={0.62} />
-          </RoundedBox>
-          <RoundedBox position={[0, -0.05, -0.045]} args={[0.15, 0.11, 0.04]} radius={0.02} smoothness={3}>
-            <meshStandardMaterial color="#FFFDF9" roughness={0.6} />
-          </RoundedBox>
-          <mesh position={[0, 0.145, 0]}>
-            <torusGeometry args={[0.028, 0.007, 8, 14, Math.PI]} />
-            <meshStandardMaterial color="#FDE68A" roughness={0.4} />
-          </mesh>
-        </group>
-      )}
-
-      {backGear === 'wings' && (
-        <group position={[0, 0.17, -0.115]}>
-          {[-1, 1].map((side) => (
-            <group
-              key={side}
-              position={[side * 0.07, 0.03, 0]}
-              rotation={[0.12, side * -0.45, side * 0.25]}
-            >
-              <mesh scale={[0.9, 1.5, 0.18]}>
-                <sphereGeometry args={[0.14, 14, 12]} />
-                <meshPhysicalMaterial
-                  color="#F8FAFC"
-                  emissive={accentColor}
-                  emissiveIntensity={0.45}
-                  roughness={0.15}
-                  transparent
-                  opacity={0.78}
-                />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      )}
-    </group>
-  );
-}
+export { HeadWearable, BackWearable } from './AvatarWearables';
 
 function HumanoidGirlAvatar({
   shirtColor,
+  skinColor,
   hairColor,
   bottomColor,
   shoeColor,
   eyeColor,
   accessory = 'ribbon',
   backGear = 'none',
+  outfit = 'none',
   isMoving,
   isMovingRef,
   poseMode = 'stand',
+  seatHeight = 0.45,
   studyPhase = 'auto',
   phaseOffset = 0
 }: {
   shirtColor: string;
+  skinColor?: string;
   hairColor?: string;
   bottomColor?: string;
   shoeColor?: string;
   eyeColor?: string;
   accessory?: AccessoryType;
   backGear?: BackGearType;
+  outfit?: OutfitType;
   isMoving: boolean;
   isMovingRef?: React.MutableRefObject<boolean>;
   poseMode?: AvatarPoseMode;
+  seatHeight?: number;
   studyPhase?: StudyMicroPhase;
   phaseOffset?: number;
 }) {
@@ -313,6 +203,7 @@ function HumanoidGirlAvatar({
 
   useEffect(() => {
     const shirtTint = new Color(shirtColor);
+    const skinTint = new Color(skinColor ?? '#EED0BE');
     const hairTint = hairColor ? new Color(hairColor) : null;
     const bottomTint = bottomColor ? new Color(bottomColor) : null;
     const shoeTint = shoeColor ? new Color(shoeColor) : null;
@@ -328,7 +219,7 @@ function HumanoidGirlAvatar({
         if (m.name === 'T-shirt') {
           m.color.copy(shirtTint);
         } else if (m.name === 'skin') {
-          m.color.set('#EED0BE');
+          m.color.copy(skinTint);
         } else if (m.name === 'hair' && hairTint) {
           m.color.copy(hairTint);
         } else if (m.name === 'short' && bottomTint) {
@@ -342,7 +233,7 @@ function HumanoidGirlAvatar({
         }
       }
     });
-  }, [clonedScene, shirtColor, hairColor, bottomColor, shoeColor, eyeColor]);
+  }, [clonedScene, shirtColor, skinColor, hairColor, bottomColor, shoeColor, eyeColor]);
 
   const { actions } = useAnimations(animations, modelRef);
   const prevMovingRef = useRef<boolean>(false);
@@ -361,7 +252,8 @@ function HumanoidGirlAvatar({
   }, [actions]);
 
   useFrame(({ clock }) => {
-    const moving = poseMode === 'study-seated' ? false : isMovingRef ? isMovingRef.current : isMoving;
+    const isSeatedPose = poseMode === 'study-seated' || poseMode === 'lounge-seated';
+    const moving = isSeatedPose ? false : isMovingRef ? isMovingRef.current : isMoving;
 
     if (prevMovingRef.current !== moving) {
       const idle = actions.Idle;
@@ -380,16 +272,34 @@ function HumanoidGirlAvatar({
       }
     }
 
-    if (poseMode !== 'study-seated' || !modelRef.current) return;
+    if (!isSeatedPose || !modelRef.current) return;
 
+    // Raise thighs horizontal (~87 deg) and drop shins cleanly vertical (~85 deg) so calves & shoes clear chair fronts
     modelRef.current.updateWorldMatrix(true, true);
-    rotateBoneAvatarAxis(boneMap.mixamorigLeftUpLeg, modelRef.current, -1, 0, 0, 1.32);
-    rotateBoneAvatarAxis(boneMap.mixamorigRightUpLeg, modelRef.current, -1, 0, 0, 1.32);
+    rotateBoneAvatarAxis(boneMap.mixamorigLeftUpLeg, modelRef.current, -1, 0, 0, 1.52);
+    rotateBoneAvatarAxis(boneMap.mixamorigRightUpLeg, modelRef.current, -1, 0, 0, 1.52);
     modelRef.current.updateWorldMatrix(true, true);
-    rotateBoneAvatarAxis(boneMap.mixamorigLeftLeg, modelRef.current, -1, 0, 0, -1.28);
-    rotateBoneAvatarAxis(boneMap.mixamorigRightLeg, modelRef.current, -1, 0, 0, -1.28);
+    rotateBoneAvatarAxis(boneMap.mixamorigLeftLeg, modelRef.current, -1, 0, 0, -1.48);
+    rotateBoneAvatarAxis(boneMap.mixamorigRightLeg, modelRef.current, -1, 0, 0, -1.48);
 
     const t = clock.getElapsedTime();
+
+    if (poseMode === 'lounge-seated') {
+      const gentleLookY = Math.sin((t + phaseOffset) * 0.55) * 0.22;
+      const gentleBreath = Math.sin((t + phaseOffset) * 1.4) * 0.025;
+      rotateBoneAvatarAxis(boneMap.mixamorigSpine, modelRef.current, 1, 0, 0, -0.04 + gentleBreath);
+      _qDelta.setFromEuler(_euler.set(0.02, gentleLookY, 0));
+      boneMap.mixamorigHead?.quaternion.multiply(_qDelta);
+
+      modelRef.current.updateWorldMatrix(true, true);
+      rotateBoneAvatarAxis(boneMap.mixamorigLeftArm, modelRef.current, -1, -0.25, 0, 0.72);
+      rotateBoneAvatarAxis(boneMap.mixamorigRightArm, modelRef.current, -1, 0.25, 0, 0.72);
+      modelRef.current.updateWorldMatrix(true, true);
+      rotateBoneAvatarAxis(boneMap.mixamorigLeftForeArm, modelRef.current, -1, -0.4, 0, 0.75);
+      rotateBoneAvatarAxis(boneMap.mixamorigRightForeArm, modelRef.current, -1, 0.4, 0, 0.75);
+      return;
+    }
+
     const cycle = (t + phaseOffset) % 24;
 
     let writeW = 0;
@@ -452,9 +362,14 @@ function HumanoidGirlAvatar({
 
   const headBone = boneMap.mixamorigHead;
   const spine2Bone = boneMap.mixamorigSpine2;
+  const isSeatedPose = poseMode === 'study-seated' || poseMode === 'lounge-seated';
+  const seatedDropY = Math.max(-0.46, Math.min(-0.22, seatHeight - 0.87));
 
   return (
-    <group ref={modelRef} position={[0, poseMode === 'study-seated' ? SEATED_HIP_DROP_Y : 0, 0]}>
+    <group
+      ref={modelRef}
+      position={[0, isSeatedPose ? seatedDropY : 0, isSeatedPose ? SEATED_FORWARD_Z : 0]}
+    >
       <primitive
         object={clonedScene}
         scale={HVGIRL_SCALE}
@@ -462,12 +377,22 @@ function HumanoidGirlAvatar({
       />
       {headBone &&
         createPortal(
-          <HeadWearable accessory={accessory} accentColor={shirtColor} />,
+          <HeadWearable accessory={accessory} accentColor={shirtColor} scale={BONE_TO_METER_SCALE} />,
           headBone
         )}
       {spine2Bone &&
         createPortal(
-          <BackWearable backGear={backGear} accentColor={shirtColor} />,
+          <>
+            <BackWearable backGear={backGear} accentColor={shirtColor} scale={BONE_TO_METER_SCALE} />
+            <group position={[0, 0, CLASSIC_TORSO_OFFSET_Z]}>
+              <OutfitOverlay
+                outfit={outfit}
+                torso={isSeatedPose ? CLASSIC_TORSO_SEATED : CLASSIC_TORSO}
+                accentColor={shirtColor}
+                scale={BONE_TO_METER_SCALE}
+              />
+            </group>
+          </>,
           spine2Bone
         )}
     </group>
@@ -490,61 +415,89 @@ export const PastelAvatar = forwardRef<Group, PastelAvatarProps>(function Pastel
     hideLabels = false,
     hairColor,
     poseMode = 'stand',
+    seatHeight = 0.45,
     studyPhase = 'auto',
     phaseOffset = 0,
     hideAuraRing = false
   },
   forwardedRef
 ) {
-  const isSeated = poseMode === 'study-seated';
+  const isSeated = poseMode === 'study-seated' || poseMode === 'lounge-seated';
+  const auraColor = profile.auraColor || profile.color;
+  const charType: CharacterType = profile.characterType ?? 'girl';
+  const labelY = getLabelHeight(charType, isSeated);
 
   return (
     <group ref={forwardedRef} position={position} rotation={[0, rotationY, 0]}>
       {!hideAuraRing && !isSeated && (
         <>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}>
-            <ringGeometry args={[0.36, 0.43, 32]} />
+            <ringGeometry args={[0.35, 0.41, 32]} />
             <meshStandardMaterial
-              color={profile.color}
-              emissive={profile.color}
-              emissiveIntensity={1.15}
+              color={auraColor}
+              emissive={auraColor}
+              emissiveIntensity={1.05}
               transparent
-              opacity={0.75}
+              opacity={0.72}
             />
           </mesh>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.028, 0]}>
-            <circleGeometry args={[0.36, 24]} />
-            <meshBasicMaterial color="#090D1A" transparent opacity={0.3} />
+            <circleGeometry args={[0.35, 24]} />
+            <meshBasicMaterial color="#090D1A" transparent opacity={0.25} />
           </mesh>
         </>
       )}
 
-      <Suspense
-        fallback={
-          <mesh position={[0, isSeated ? 0.65 : 0.9, 0]} castShadow>
-            <capsuleGeometry args={[0.22, 0.7, 8, 12]} />
-            <meshStandardMaterial color={profile.color} roughness={0.4} />
-          </mesh>
-        }
-      >
-        <HumanoidGirlAvatar
+      {charType === 'girl' ? (
+        <Suspense
+          fallback={
+            <mesh position={[0, isSeated ? 0.65 : 0.9, 0]} castShadow>
+              <capsuleGeometry args={[0.22, 0.7, 8, 12]} />
+              <meshStandardMaterial color={profile.color} roughness={0.4} />
+            </mesh>
+          }
+        >
+          <HumanoidGirlAvatar
+            shirtColor={profile.color}
+            skinColor={profile.skinColor}
+            hairColor={hairColor ?? profile.hairColor}
+            bottomColor={profile.bottomColor}
+            shoeColor={profile.shoeColor}
+            eyeColor={profile.eyeColor}
+            accessory={profile.accessory}
+            backGear={profile.backGear ?? 'none'}
+            outfit={profile.outfit ?? 'none'}
+            isMoving={isMoving}
+            isMovingRef={isMovingRef}
+            poseMode={poseMode}
+            seatHeight={seatHeight}
+            studyPhase={studyPhase}
+            phaseOffset={phaseOffset}
+          />
+        </Suspense>
+      ) : (
+        <StylizedCharacterAvatar
+          characterType={charType}
           shirtColor={profile.color}
+          skinColor={profile.skinColor}
           hairColor={hairColor ?? profile.hairColor}
           bottomColor={profile.bottomColor}
           shoeColor={profile.shoeColor}
           eyeColor={profile.eyeColor}
           accessory={profile.accessory}
           backGear={profile.backGear ?? 'none'}
+          outfit={profile.outfit ?? 'none'}
           isMoving={isMoving}
           isMovingRef={isMovingRef}
           poseMode={poseMode}
+          seatHeight={seatHeight}
           studyPhase={studyPhase}
           phaseOffset={phaseOffset}
         />
-      </Suspense>
+      )}
 
       {drink && (
-        <mesh position={[0.32, isSeated ? 0.78 : 1.02, 0.25]} castShadow>
+        <mesh position={[0.32, getDrinkHeight(charType, isSeated), 0.25]} castShadow>
           <cylinderGeometry args={[0.055, 0.042, 0.15, 12]} />
           <meshStandardMaterial
             color={drink === 'smoothie' ? '#FB7185' : drink === 'macaron' ? '#34D399' : '#F8FAFC'}
@@ -554,19 +507,19 @@ export const PastelAvatar = forwardRef<Group, PastelAvatarProps>(function Pastel
       )}
 
       {!hideLabels && (
-        <Html position={[0, isSeated ? 1.68 : 2.1, 0]} center zIndexRange={[5, 0]}>
-          <div className="pointer-events-none flex flex-col items-center gap-1 whitespace-nowrap">
+        <Html position={[0, labelY, 0]} center zIndexRange={[5, 0]}>
+          <div className="pointer-events-none flex flex-col items-center gap-1 whitespace-nowrap select-none">
             {emojiReaction && (
               <span className="animate-bounce text-xl drop-shadow-md">{emojiReaction}</span>
             )}
             {speechBubble && (
-              <span className="max-w-[160px] truncate rounded-xl border border-white/25 bg-slate-900/85 px-2.5 py-1 text-[11px] font-medium text-white shadow-lg backdrop-blur-md">
+              <span className="max-w-[170px] truncate rounded-2xl border border-white/90 bg-white/92 px-3 py-1 text-[11px] font-semibold text-[#3A2D28] shadow-lg backdrop-blur-md">
                 {speechBubble}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-slate-950/75 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-md backdrop-blur-md">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/85 bg-white/88 px-2.5 py-0.5 text-[11px] font-semibold tracking-tight text-[#3A2D28] shadow-md backdrop-blur-md">
               <span
-                className="h-2 w-2 rounded-full"
+                className="h-2 w-2 rounded-full ring-1 ring-black/10"
                 style={{ backgroundColor: profile.color }}
               />
               {voiceActive ? '🎙️ ' : ''}

@@ -19,7 +19,7 @@ export function usePbrTextureSet(
       tex.wrapS = RepeatWrapping;
       tex.wrapT = RepeatWrapping;
       tex.repeat.set(repeatX, repeatY);
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
       tex.needsUpdate = true;
     }
     return textures;

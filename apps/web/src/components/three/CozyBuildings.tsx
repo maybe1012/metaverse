@@ -109,10 +109,10 @@ function BuildingSign({
       <button
         type="button"
         onClick={onSelect}
-        className={`cursor-pointer whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight shadow-md backdrop-blur-md transition-all hover:scale-105 ${
+        className={`cursor-pointer whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-semibold tracking-tight shadow-md backdrop-blur-md transition-all hover:scale-105 ${
           isHighlighted
-            ? 'border-sky-300 bg-slate-900/95 px-3 py-1 text-sky-200'
-            : 'border-sky-200/30 bg-slate-950/75 text-slate-100'
+            ? 'border-rose-200 bg-white/95 px-3.5 py-1 text-[#C94B77] shadow-rose-200/40'
+            : 'border-white/80 bg-white/82 text-[#3A2D28]'
         }`}
       >
         {zone.emoji} {isHighlighted ? zone.name : SHORT_LABELS[zone.id]}

@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { ensureUserProfile, prisma, sanitizeId } from '../db.js';
+import { ensureUserProfile, prisma } from '../db.js';
+import { resolveRequestUserId } from '../services/sessionAuth.js';
 import {
   extractYoutubeVideoId,
   sortFavoriteSongs,
@@ -73,7 +74,7 @@ export function createKaraokeRouter(repo: KaraokeRepository = prismaKaraokeRepo)
         memo?: unknown;
       };
 
-      const userId = sanitizeId(body.userId);
+      const userId = resolveRequestUserId(res, body.userId);
       const title = typeof body.title === 'string' ? body.title.trim().slice(0, 80) : '';
       const artist = typeof body.artist === 'string' ? body.artist.trim().slice(0, 60) : '미상';
       if (!title) {
@@ -110,7 +111,7 @@ export function createKaraokeRouter(repo: KaraokeRepository = prismaKaraokeRepo)
 
   router.get('/api/karaoke/favorites', async (req, res) => {
     try {
-      const userId = sanitizeId(req.query.userId);
+      const userId = resolveRequestUserId(res, req.query.userId);
       const rawLimit = Number(req.query.limit ?? 10);
       const limit = Number.isFinite(rawLimit)
         ? Math.max(1, Math.min(30, Math.round(rawLimit)))

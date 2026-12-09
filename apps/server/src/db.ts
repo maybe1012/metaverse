@@ -6,6 +6,7 @@ export const prisma = new PrismaClient();
 export interface ProfileInput {
   userId?: string;
   nickname?: string;
+  bio?: string;
   avatarColor?: string;
   accessory?: string;
   appearanceJson?: string;
@@ -27,19 +28,21 @@ export function sanitizeId(raw: unknown): string {
 export async function ensureUserProfile(input: ProfileInput) {
   const id = sanitizeId(input.userId);
   const nickname = sanitizeNickname(input.nickname);
+  const bio = typeof input.bio === 'string' ? input.bio.trim().slice(0, 60) : '';
   const avatarColor = sanitizeHexColor(input.avatarColor);
   const accessory =
     typeof input.accessory === 'string' && input.accessory.trim().length > 0
       ? input.accessory.trim().slice(0, 24)
       : 'ribbon';
   const appearanceJson =
-    typeof input.appearanceJson === 'string' ? input.appearanceJson.trim().slice(0, 256) : '';
+    typeof input.appearanceJson === 'string' ? input.appearanceJson.trim().slice(0, 512) : '';
 
   return prisma.userProfile.upsert({
     where: { id },
-    create: { id, nickname, avatarColor, accessory, appearanceJson },
+    create: { id, nickname, bio, avatarColor, accessory, appearanceJson },
     update: {
       ...(input.nickname ? { nickname } : {}),
+      ...(input.bio !== undefined ? { bio } : {}),
       ...(input.avatarColor ? { avatarColor } : {}),
       ...(input.accessory ? { accessory } : {}),
       ...(input.appearanceJson !== undefined ? { appearanceJson } : {})

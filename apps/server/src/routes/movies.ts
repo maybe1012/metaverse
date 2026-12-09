@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { ensureUserProfile, prisma, sanitizeId } from '../db.js';
+import { ensureUserProfile, prisma } from '../db.js';
+import { resolveRequestUserId } from '../services/sessionAuth.js';
 import {
   recommendMovies,
   searchMoviesCatalog,
@@ -72,7 +73,7 @@ export function createMoviesRouter(repo: MovieRepository = prismaMovieRepo) {
 
   router.get('/api/movies/preferences', async (req, res) => {
     try {
-      const userId = sanitizeId(req.query.userId);
+      const userId = resolveRequestUserId(res, req.query.userId);
       const preferences = await repo.listPreferences(userId);
       res.json({ preferences });
     } catch (error) {
@@ -95,7 +96,7 @@ export function createMoviesRouter(repo: MovieRepository = prismaMovieRepo) {
         note?: unknown;
       };
 
-      const userId = sanitizeId(body.userId);
+      const userId = resolveRequestUserId(res, body.userId);
       const tmdbId = Number(body.tmdbId);
       const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
       if (!Number.isInteger(tmdbId) || tmdbId <= 0 || !title) {
@@ -137,7 +138,7 @@ export function createMoviesRouter(repo: MovieRepository = prismaMovieRepo) {
 
   router.get('/api/movies/recommendations', async (req, res) => {
     try {
-      const userId = sanitizeId(req.query.userId);
+      const userId = resolveRequestUserId(res, req.query.userId);
       const preferences = await repo.listPreferences(userId);
       const result = recommendMovies(preferences);
       res.json(result);

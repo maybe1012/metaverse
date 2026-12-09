@@ -6,16 +6,42 @@
   #root {
     height: 100%;
     margin: 0;
-    font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+    font-family:
+      'Pretendard Variable',
+      Pretendard,
+      'Plus Jakarta Sans',
+      -apple-system,
+      BlinkMacSystemFont,
+      'Apple SD Gothic Neo',
+      sans-serif;
+    font-feature-settings: "ss05" 1, "cv05" 1;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
     overflow: hidden;
     background-color: #0b1026;
-    color: #1e293b;
+    color: #3a2d28;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
+}
+
+.app-glass-light {
+  background: rgba(255, 251, 248, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 12px 34px -8px rgba(45, 28, 36, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.app-glass-dark {
+  background: rgba(17, 22, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 14px 36px -10px rgba(4, 7, 20, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(150%);
 }
 
 .no-scrollbar::-webkit-scrollbar {

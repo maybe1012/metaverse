@@ -2,7 +2,6 @@ import { Suspense, useMemo, useRef } from 'react';
 import {
   ContactShadows,
   Html,
-  MeshReflectorMaterial,
   RoundedBox,
   Sparkles,
   Stars,
@@ -11,9 +10,11 @@ import {
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { BackSide, DoubleSide, Shape, type Group, type ShaderMaterial } from 'three';
 import { usePbrTextureSet } from './usePbrMaterialProps';
+import { findNearestSeatInGroup, type PlazaSeat } from '../../world/plazaSeats';
 
 interface FloatingSpaceIslandProps {
   onGroundClick: (x: number, z: number) => void;
+  onSelectSeat?: (seat: PlazaSeat) => void;
   oxQuestion?: string;
   sharedVideoId?: string;
   onOpenSharedScreen?: () => void;
@@ -320,34 +321,46 @@ function DistantSpacecraftTraffic() {
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
 
-    // Private Star-Coupe: sweeps smoothly west-to-east across the open cosmic vista every ~34s
+    // Rare calm distant Star-Coupe flyby (~9s visible every 68s)
     if (coupeRef.current) {
-      const cycle = ((t + 12) % 34) / 34;
-      const x = -74 + cycle * 148;
-      const y = 1.4 + Math.sin(cycle * Math.PI) * 1.1;
-      const z = -46 + Math.cos(cycle * Math.PI) * 5;
-      coupeRef.current.position.set(x, y, z);
-      coupeRef.current.rotation.set(0.06, Math.PI * 0.48, -0.16);
+      const slot = (t + 18) % 68;
+      if (slot < 9.5) {
+        coupeRef.current.visible = true;
+        const cycle = slot / 9.5;
+        const x = -78 + cycle * 156;
+        const y = 3.2 + Math.sin(cycle * Math.PI) * 1.4;
+        const z = -54 + Math.cos(cycle * Math.PI) * 5;
+        coupeRef.current.position.set(x, y, z);
+        coupeRef.current.rotation.set(0.05, Math.PI * 0.48, -0.14);
+      } else {
+        coupeRef.current.visible = false;
+      }
     }
 
-    // Luxury Orbital Cruiser: majestic slow voyage across deep back-right vista every ~56s
+    // Rare distant Luxury Cruiser (~12s visible every 95s)
     if (cruiserRef.current) {
-      const cycle = ((t + 24) % 56) / 56;
-      const x = 82 - cycle * 164;
-      const y = 2.0 + Math.sin(cycle * Math.PI * 2) * 0.6;
-      const z = -58;
-      cruiserRef.current.position.set(x, y, z);
-      cruiserRef.current.rotation.set(0.04, -Math.PI * 0.5, 0.08);
+      const slot = (t + 44) % 95;
+      if (slot < 12) {
+        cruiserRef.current.visible = true;
+        const cycle = slot / 12;
+        const x = 84 - cycle * 168;
+        const y = 4.0 + Math.sin(cycle * Math.PI * 2) * 0.5;
+        const z = -66;
+        cruiserRef.current.position.set(x, y, z);
+        cruiserRef.current.rotation.set(0.04, -Math.PI * 0.5, 0.06);
+      } else {
+        cruiserRef.current.visible = false;
+      }
     }
 
-    // Stealth Tactical Interceptor: occasional fast distant flyby (hidden between intervals)
+    // Occasional Stealth Interceptor (~5s visible every 82s)
     if (fighterRef.current) {
-      const slot = t % 26;
-      if (slot < 6.5) {
+      const slot = (t + 6) % 82;
+      if (slot < 5.2) {
         fighterRef.current.visible = true;
-        const p = slot / 6.5;
-        fighterRef.current.position.set(-72 + p * 144, 1.2 + p * 1.4, -52 + p * 6);
-        fighterRef.current.rotation.set(-0.06, Math.PI * 0.44, 0.28);
+        const p = slot / 5.2;
+        fighterRef.current.position.set(-76 + p * 152, 2.4 + p * 1.5, -60 + p * 6);
+        fighterRef.current.rotation.set(-0.05, Math.PI * 0.44, 0.24);
       } else {
         fighterRef.current.visible = false;
       }
@@ -356,13 +369,13 @@ function DistantSpacecraftTraffic() {
 
   return (
     <group>
-      <group ref={coupeRef}>
+      <group ref={coupeRef} scale={0.48}>
         <PrivateStarCoupeModel />
       </group>
-      <group ref={cruiserRef}>
+      <group ref={cruiserRef} scale={0.44}>
         <LuxuryCruiseLinerModel />
       </group>
-      <group ref={fighterRef}>
+      <group ref={fighterRef} scale={0.45}>
         <StealthInterceptorModel />
       </group>
     </group>
@@ -453,13 +466,19 @@ function HydroponicBioDome({ position }: { position: [number, number, number] })
 
 function SciFiLoungeBench({
   position,
-  rotationY = 0
+  rotationY = 0,
+  onClickSeat
 }: {
   position: [number, number, number];
   rotationY?: number;
+  onClickSeat?: (e: ThreeEvent<MouseEvent>) => void;
 }) {
   return (
-    <group position={position} rotation={[0, rotationY, 0]}>
+    <group
+      position={position}
+      rotation={[0, rotationY, 0]}
+      onClick={onClickSeat}
+    >
       <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.75, 0.1, 0.56]} />
         <meshStandardMaterial color="#E2E8F0" roughness={0.35} metalness={0.25} />
@@ -589,45 +608,48 @@ function CentralHologramCore() {
     <group position={[0, 0, 0]}>
       <mesh position={[0, 0.2, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[1.44, 1.56, 0.4, 32]} />
-        <meshStandardMaterial color="#1E293B" roughness={0.32} metalness={0.85} />
+        <meshStandardMaterial color="#334155" roughness={0.34} metalness={0.62} />
       </mesh>
+      {/* Lightweight glossy pastel-sky crystal basin (replaces expensive per-frame MeshReflectorMaterial) */}
       <mesh position={[0, 0.41, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[1.28, 32]} />
-        <MeshReflectorMaterial
-          blur={[180, 80]}
-          resolution={256}
-          mixBlur={0.7}
-          mixStrength={16}
-          roughness={0.14}
-          depthScale={1.0}
-          color="#0C1B33"
-          metalness={0.7}
-          mirror={0.78}
+        <meshPhysicalMaterial
+          color="#BAE6FD"
+          emissive="#7DD3FC"
+          emissiveIntensity={0.28}
+          roughness={0.08}
+          metalness={0.28}
+          clearcoat={1}
+          clearcoatRoughness={0.08}
         />
+      </mesh>
+      <mesh position={[0, 0.43, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.78, 0.88, 32]} />
+        <meshStandardMaterial color="#FBCFE8" emissive="#F9A8D4" emissiveIntensity={0.7} />
       </mesh>
       <mesh position={[0, 0.46, 0]}>
         <torusGeometry args={[1.32, 0.035, 10, 48]} />
-        <meshStandardMaterial color="#38BDF8" emissive="#0EA5E9" emissiveIntensity={1.8} />
+        <meshStandardMaterial color="#93C5FD" emissive="#7DD3FC" emissiveIntensity={1.15} />
       </mesh>
 
-      {/* Multi-axis Rotating Hologram Gyroscope */}
+      {/* Multi-axis Rotating Pastel Hologram Gyroscope */}
       <group position={[0, 1.55, 0]}>
         <group ref={outerRingRef}>
           <mesh rotation={[Math.PI / 3, 0, 0]}>
-            <torusGeometry args={[0.72, 0.03, 10, 40]} />
-            <meshStandardMaterial color="#38BDF8" emissive="#38BDF8" emissiveIntensity={1.9} />
+            <torusGeometry args={[0.72, 0.028, 10, 36]} />
+            <meshStandardMaterial color="#93C5FD" emissive="#7DD3FC" emissiveIntensity={1.25} />
           </mesh>
         </group>
         <group ref={innerRingRef}>
           <mesh rotation={[0, Math.PI / 4, Math.PI / 3]}>
-            <torusGeometry args={[0.52, 0.026, 10, 36]} />
-            <meshStandardMaterial color="#C4B5FD" emissive="#A78BFA" emissiveIntensity={1.8} />
+            <torusGeometry args={[0.52, 0.024, 10, 32]} />
+            <meshStandardMaterial color="#FBCFE8" emissive="#F472B6" emissiveIntensity={1.15} />
           </mesh>
         </group>
         <group ref={crystalRef}>
           <mesh>
-            <octahedronGeometry args={[0.28, 0]} />
-            <meshStandardMaterial color="#E0F2FE" emissive="#38BDF8" emissiveIntensity={2.2} />
+            <octahedronGeometry args={[0.26, 0]} />
+            <meshStandardMaterial color="#FFF1F2" emissive="#F9A8D4" emissiveIntensity={1.45} />
           </mesh>
         </group>
       </group>
@@ -637,6 +659,7 @@ function CentralHologramCore() {
 
 export function FloatingSpaceIsland({
   onGroundClick,
+  onSelectSeat,
   oxQuestion,
   sharedVideoId,
   onOpenSharedScreen,
@@ -661,8 +684,8 @@ export function FloatingSpaceIsland({
   return (
     <group>
       <SpaceStationCosmosDome />
-      <Stars radius={95} depth={50} count={3600} factor={4.0} saturation={0.4} fade speed={0.45} />
-      <Sparkles count={45} scale={[30, 12, 30]} position={[0, 4, 0]} size={1.6} speed={0.28} color="#7DD3FC" />
+      <Stars radius={95} depth={50} count={1400} factor={3.6} saturation={0.4} fade speed={0.35} />
+      <Sparkles count={22} scale={[28, 10, 28]} position={[0, 4, 0]} size={1.4} speed={0.22} color="#BAE6FD" />
 
       <OrbitingPlanetsHorizon />
       <DistantSpacecraftTraffic />
@@ -725,14 +748,38 @@ export function FloatingSpaceIsland({
 
       {/* Lounge Seating, Orbital Barista Cart & Ambient Glow */}
       <Suspense fallback={null}>
-        <SciFiLoungeBench position={[-3.2, 0, 1.9]} rotationY={Math.PI * 0.18} />
-        <SciFiLoungeBench position={[3.2, 0, 1.9]} rotationY={-Math.PI * 0.18} />
-        <ClonedProp
-          url="/assets/models/sofa/Sofa_01_1k.gltf"
-          position={[-3.2, 0.02, -1.8]}
-          rotation={[0, Math.PI * 0.25, 0]}
-          scale={0.85}
+        <SciFiLoungeBench
+          position={[-3.2, 0, 1.9]}
+          rotationY={Math.PI * 0.18}
+          onClickSeat={(e) => {
+            e.stopPropagation();
+            const seat = findNearestSeatInGroup('bench-left', e.point.x, e.point.z);
+            if (seat) onSelectSeat?.(seat);
+          }}
         />
+        <SciFiLoungeBench
+          position={[3.2, 0, 1.9]}
+          rotationY={-Math.PI * 0.18}
+          onClickSeat={(e) => {
+            e.stopPropagation();
+            const seat = findNearestSeatInGroup('bench-right', e.point.x, e.point.z);
+            if (seat) onSelectSeat?.(seat);
+          }}
+        />
+        <group
+          onClick={(e) => {
+            e.stopPropagation();
+            const seat = findNearestSeatInGroup('sofa-nw', e.point.x, e.point.z);
+            if (seat) onSelectSeat?.(seat);
+          }}
+        >
+          <ClonedProp
+            url="/assets/models/sofa/Sofa_01_1k.gltf"
+            position={[-3.2, 0.02, -1.8]}
+            rotation={[0, Math.PI * 0.25, 0]}
+            scale={0.85}
+          />
+        </group>
         <ClonedProp
           url="/assets/models/coffee_cart/CoffeeCart_01_1k.gltf"
           position={[3.4, 0.02, -1.9]}
@@ -776,7 +823,7 @@ export function FloatingSpaceIsland({
             <button
               type="button"
               onClick={() => onOpenSharedScreen?.()}
-              className="cursor-pointer whitespace-nowrap rounded-full border border-sky-300/45 bg-slate-950/85 px-2.5 py-0.5 text-[11px] font-semibold text-sky-200 shadow-md backdrop-blur-md hover:bg-slate-900"
+              className="cursor-pointer whitespace-nowrap rounded-full border border-white/85 bg-white/88 px-3 py-1 text-[11px] font-semibold tracking-tight text-[#3A2D28] shadow-md backdrop-blur-md transition hover:scale-105"
             >
               📺 {sharedVideoId ? '공유 스크린 재생 중' : '공유 스크린 열기'}
             </button>
@@ -802,17 +849,51 @@ export function FloatingSpaceIsland({
               position={[0, 0.7, 0]}
               scale={0.75}
             />
-            <ClonedProp
-              url="/assets/models/armchair/ArmChair_01_1k.gltf"
-              position={[side * 0.92, 0.02, 0.12]}
-              rotation={[0, side * -Math.PI * 0.52, 0]}
-              scale={0.82}
-            />
-            <ClonedProp
-              url="/assets/models/potted_plant/potted_plant_02_1k.gltf"
-              position={[side * -0.95, 0.06, -0.35]}
-              scale={0.78}
-            />
+            <group
+              onClick={(e) => {
+                e.stopPropagation();
+                const seat = findNearestSeatInGroup(
+                  side < 0 ? 'terrace-left' : 'terrace-right',
+                  e.point.x,
+                  e.point.z
+                );
+                if (seat) onSelectSeat?.(seat);
+              }}
+            >
+              <ClonedProp
+                url="/assets/models/armchair/ArmChair_01_1k.gltf"
+                position={[side * 0.92, 0.02, 0.12]}
+                rotation={[0, side * -Math.PI * 0.52, 0]}
+                scale={0.82}
+              />
+            </group>
+            {/* Lightweight Pastel Ceramic Planter (replaces 1.85MB potted_plant_02 GLTF) */}
+            <group position={[side * -0.95, 0.02, -0.35]}>
+              <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
+                <cylinderGeometry args={[0.22, 0.17, 0.32, 16]} />
+                <meshStandardMaterial color="#FFF7F0" roughness={0.45} />
+              </mesh>
+              <mesh position={[0, 0.31, 0]}>
+                <cylinderGeometry args={[0.23, 0.23, 0.04, 16]} />
+                <meshStandardMaterial color="#FBCFE8" roughness={0.4} />
+              </mesh>
+              <mesh position={[0, 0.48, 0]} castShadow>
+                <sphereGeometry args={[0.22, 14, 12]} />
+                <meshStandardMaterial color="#86EFAC" roughness={0.75} />
+              </mesh>
+              <mesh position={[-0.12, 0.56, 0.08]} castShadow>
+                <sphereGeometry args={[0.14, 12, 10]} />
+                <meshStandardMaterial color="#A7F3D0" roughness={0.75} />
+              </mesh>
+              <mesh position={[0.12, 0.54, -0.06]} castShadow>
+                <sphereGeometry args={[0.13, 12, 10]} />
+                <meshStandardMaterial color="#6EE7B7" roughness={0.75} />
+              </mesh>
+              <mesh position={[0.04, 0.66, 0.06]}>
+                <sphereGeometry args={[0.045, 8, 8]} />
+                <meshStandardMaterial color="#FF9EBB" emissive="#FF9EBB" emissiveIntensity={0.45} />
+              </mesh>
+            </group>
           </group>
         ))}
       </Suspense>
@@ -844,7 +925,7 @@ export function FloatingSpaceIsland({
                   <button
                     type="button"
                     onClick={() => onOxPadSelect?.(choice)}
-                    className="cursor-pointer whitespace-nowrap rounded-full border border-white/25 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm"
+                    className="cursor-pointer whitespace-nowrap rounded-full border border-white/85 bg-white/90 px-3 py-0.5 text-[10px] font-bold text-[#3A2D28] shadow-sm backdrop-blur-sm"
                   >
                     {choice === 'O' ? '⭕ O' : '❌ X'}
                   </button>

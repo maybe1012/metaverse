@@ -6,5 +6,16 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'framer-motion', 'lucide-react'],
+          'vendor-three': ['three', '@react-three/fiber', '@react-three/drei'],
+          'vendor-colyseus': ['colyseus.js']
+        }
+      }
+    }
   }
 });

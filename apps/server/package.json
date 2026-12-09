@@ -20,12 +20,14 @@
     "@colyseus/schema": "^2.0.0",
     "@colyseus/ws-transport": "^0.15.0",
     "@prisma/client": "^6.0.0",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",

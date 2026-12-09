@@ -1,28 +1,77 @@
-import { Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { IndoorSyncContext, type IndoorSync } from './IndoorPlayerRig';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, OrbitControls } from '@react-three/drei';
-import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
+import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import type { ComponentRef } from 'react';
 import { ACESFilmicToneMapping, Vector3, type Group, type Mesh } from 'three';
 import { FloatingSpaceIsland } from './FloatingSpaceIsland';
 import { CozyBuildings } from './CozyBuildings';
-import { PastelAvatar, type AvatarProfile } from './PastelAvatar';
-import { StudyCafeInterior } from './StudyCafeInterior';
-import {
-  ArcadeInterior,
-  CafeInterior,
-  CinemaInterior,
-  KaraokeInterior
-} from './SpaceThemedInteriors';
+import { PastelAvatar, type AvatarPoseMode, type AvatarProfile } from './PastelAvatar';
 import {
   findNearestZone,
   resolveWorldMovement,
   type SpaceId,
   type ZoneConfig
 } from '../../world/zones';
+import type { PlazaSeat } from '../../world/plazaSeats';
 import { cameraRelativeMovement, lerpAngle } from '../../world/movementMath';
 import type { ArcadeGameId } from '../../games/stressGames';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
+
+const StudyCafeInterior = lazy(() =>
+  import('./StudyCafeInterior').then((m) => ({ default: m.StudyCafeInterior }))
+);
+const CinemaInterior = lazy(() =>
+  import('./SpaceThemedInteriors').then((m) => ({ default: m.CinemaInterior }))
+);
+const ArcadeInterior = lazy(() =>
+  import('./SpaceThemedInteriors').then((m) => ({ default: m.ArcadeInterior }))
+);
+const CafeInterior = lazy(() =>
+  import('./SpaceThemedInteriors').then((m) => ({ default: m.CafeInterior }))
+);
+const KaraokeInterior = lazy(() =>
+  import('./SpaceThemedInteriors').then((m) => ({ default: m.KaraokeInterior }))
+);
+
+function PastelSpaceEnvironment({ intensity = 0.45 }: { intensity?: number }) {
+  return (
+    <Environment resolution={128} environmentIntensity={intensity}>
+      <Lightformer
+        form="ring"
+        intensity={1.5}
+        color="#BAE6FD"
+        position={[0, 12, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+        scale={[18, 18, 1]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={1.2}
+        color="#FBCFE8"
+        position={[-10, 4, 8]}
+        rotation={[0, Math.PI / 3, 0]}
+        scale={[12, 6, 1]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={1.1}
+        color="#DDD6FE"
+        position={[10, 5, -8]}
+        rotation={[0, -Math.PI / 3, 0]}
+        scale={[12, 6, 1]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={0.55}
+        color="#FFF7F0"
+        position={[0, -6, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        scale={[20, 20, 1]}
+      />
+    </Environment>
+  );
+}
 
 export type CameraMode = 'follow' | 'overview';
 export type InteriorId = 'plaza' | SpaceId;
@@ -43,7 +92,8 @@ interface MetaverseCanvasProps {
   sharedVideoId?: string;
   onOpenSharedScreen?: () => void;
   onOxPadSelect?: (choice: 'O' | 'X') => void;
-  onMoveSync: (x: number, z: number, rotationY: number) => void;
+  onMoveSync: (x: number, z: number, rotationY: number, y?: number) => void;
+  onPoseSync?: (poseMode: AvatarPoseMode, seatHeight?: number) => void;
   targetOverride: [number, number] | null;
   onClearTargetOverride: () => void;
   nearZone: ZoneConfig | null;
@@ -53,20 +103,29 @@ interface MetaverseCanvasProps {
   isModalOpen: boolean;
 }
 
+interface PlazaMemory {
+  pos: [number, number, number];
+  rotY: number;
+}
+
 interface WorldSceneProps extends MetaverseCanvasProps {
   keysPressed: React.MutableRefObject<Set<string>>;
+  /** Where the player stood in the plaza, kept while they are inside an interior. */
+  plazaMemory: React.MutableRefObject<PlazaMemory>;
 }
 
 function RemoteAvatarItem({
   remote,
   speechBubble,
   emojiReaction,
-  hideLabels
+  hideLabels,
+  hideAuraRing
 }: {
   remote: RemotePlayer;
   speechBubble?: string;
   emojiReaction?: string;
   hideLabels?: boolean;
+  hideAuraRing?: boolean;
 }) {
   const groupRef = useRef<Group>(null);
   const movingRef = useRef(false);
@@ -82,31 +141,40 @@ function RemoteAvatarItem({
       g.position.x += dx * 0.22;
       g.position.z += dz * 0.22;
     }
+    g.position.y += ((remote.y ?? 0) - g.position.y) * 0.3;
     g.rotation.y = lerpAngle(g.rotation.y, remote.rotationY, 0.22);
   });
 
   return (
-    <PastelAvatar
+      <PastelAvatar
       ref={groupRef}
       profile={{
+        characterType: remote.characterType,
         nickname: remote.nickname,
+        bio: remote.bio,
         color: remote.avatarColor,
+        skinColor: remote.skinColor,
         accessory: remote.accessory,
         hairColor: remote.hairColor,
         bottomColor: remote.bottomColor,
         shoeColor: remote.shoeColor,
         eyeColor: remote.eyeColor,
+        auraColor: remote.auraColor,
         backGear: remote.backGear,
+        outfit: remote.outfit,
         statusBadge: remote.statusBadge
       }}
-      position={[remote.x, 0, remote.z]}
+      position={[remote.x, remote.y ?? 0, remote.z]}
       rotationY={remote.rotationY}
       isMovingRef={movingRef}
+      poseMode={remote.poseMode ?? 'stand'}
+      seatHeight={remote.seatHeight ?? 0.45}
       speechBubble={speechBubble}
       emojiReaction={emojiReaction}
       drink={remote.drink}
       voiceActive={remote.voiceActive}
       hideLabels={hideLabels}
+      hideAuraRing={hideAuraRing}
     />
   );
 }
@@ -126,13 +194,15 @@ function WorldScene({
   onOpenSharedScreen,
   onOxPadSelect,
   onMoveSync,
+  onPoseSync,
   targetOverride,
   onClearTargetOverride,
   nearZone,
   onNearZoneChange,
   onOpenZone,
   isModalOpen,
-  keysPressed
+  keysPressed,
+  plazaMemory
 }: WorldSceneProps) {
   const { camera, size } = useThree();
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -140,12 +210,38 @@ function WorldScene({
   const isMovingRef = useRef(false);
   const rippleRef = useRef<Mesh>(null);
 
-  const posRef = useRef<[number, number, number]>([0, 0, 3.2]);
-  const rotRef = useRef(Math.PI);
+  const posRef = useRef<[number, number, number]>([...plazaMemory.current.pos]);
+  const rotRef = useRef(plazaMemory.current.rotY);
+
+  // Coming back from an interior: tell everyone we are standing in the plaza again, at the
+  // spot we left from, and remember that spot when we go inside the next time.
+  useEffect(() => {
+    const memory = plazaMemory;
+    onPoseSync?.('stand', 0.45);
+    onMoveSync(posRef.current[0], posRef.current[2], rotRef.current);
+    return () => {
+      memory.current = { pos: [posRef.current[0], 0, posRef.current[2]], rotY: rotRef.current };
+    };
+    // Runs once per visit to the plaza
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const clickTargetRef = useRef<[number, number] | null>(null);
+  const pendingSeatRef = useRef<PlazaSeat | null>(null);
+  const seatedSeatRef = useRef<PlazaSeat | null>(null);
+  const [seatedSeat, setSeatedSeat] = useState<PlazaSeat | null>(null);
   const lastZoneIdRef = useRef<string | null>(null);
   const overviewAppliedRef = useRef(false);
   const followDeltaRef = useRef(new Vector3());
+
+  const standUpIfSeated = () => {
+    if (!seatedSeatRef.current) return;
+    const prevSeat = seatedSeatRef.current;
+    seatedSeatRef.current = null;
+    setSeatedSeat(null);
+    posRef.current = [prevSeat.approachX, 0, prevSeat.approachZ];
+    onPoseSync?.('stand', 0.45);
+    onMoveSync(prevSeat.approachX, prevSeat.approachZ, rotRef.current);
+  };
 
   useEffect(() => {
     if (targetOverride) {
@@ -206,9 +302,11 @@ function WorldScene({
     const prevZ = posRef.current[2];
 
     if (Math.hypot(inX, inY) > 0.05) {
+      pendingSeatRef.current = null;
+      standUpIfSeated();
       clickTargetRef.current = null;
       const { wx, wz } = cameraRelativeMovement(inX, inY, azimuth);
-      const [nx, nz] = resolveWorldMovement(prevX + wx * speed * dt, prevZ + wz * speed * dt);
+      const [nx, nz] = resolveWorldMovement(posRef.current[0] + wx * speed * dt, posRef.current[2] + wz * speed * dt);
       posRef.current = [nx, 0, nz];
       rotRef.current = lerpAngle(rotRef.current, Math.atan2(wx, wz), 0.24);
       moving = true;
@@ -219,6 +317,16 @@ function WorldScene({
       const dist = Math.hypot(toX, toZ);
       if (dist < 0.22) {
         clickTargetRef.current = null;
+        if (pendingSeatRef.current) {
+          const seat = pendingSeatRef.current;
+          pendingSeatRef.current = null;
+          posRef.current = [seat.x, 0, seat.z];
+          rotRef.current = seat.rotY;
+          seatedSeatRef.current = seat;
+          setSeatedSeat(seat);
+          onMoveSync(seat.x, seat.z, seat.rotY);
+          onPoseSync?.('lounge-seated', seat.seatHeight);
+        }
       } else {
         const step = Math.min(dist, speed * dt);
         const ux = toX / dist;
@@ -297,9 +405,7 @@ function WorldScene({
 
   return (
     <>
-      <Suspense fallback={null}>
-        <Environment files="/assets/hdri/city_night_1k.hdr" environmentIntensity={0.36} />
-      </Suspense>
+      <PastelSpaceEnvironment intensity={0.46} />
 
       <hemisphereLight args={['#BAE6FD', '#0F172A', 0.65]} />
       <directionalLight
@@ -338,7 +444,14 @@ function WorldScene({
 
       <FloatingSpaceIsland
         onGroundClick={(x, z) => {
+          pendingSeatRef.current = null;
+          standUpIfSeated();
           clickTargetRef.current = resolveWorldMovement(x, z);
+        }}
+        onSelectSeat={(seat) => {
+          standUpIfSeated();
+          pendingSeatRef.current = seat;
+          clickTargetRef.current = [seat.approachX, seat.approachZ];
         }}
         oxQuestion={oxQuestion}
         sharedVideoId={sharedVideoId}
@@ -357,6 +470,8 @@ function WorldScene({
         activeZoneId={nearZone?.id ?? null}
         hideLabels={isModalOpen}
         onSelectZone={(zone) => {
+          pendingSeatRef.current = null;
+          standUpIfSeated();
           clickTargetRef.current = zone.interactionPoint;
           onOpenZone(zone);
         }}
@@ -368,6 +483,8 @@ function WorldScene({
         position={[0, 0, 3.2]}
         rotationY={Math.PI}
         isMovingRef={isMovingRef}
+        poseMode={seatedSeat ? 'lounge-seated' : 'stand'}
+        seatHeight={seatedSeat?.seatHeight ?? 0.45}
         speechBubble={bubbles[selfId]}
         emojiReaction={emojis[selfId]}
         drink={drink}
@@ -375,7 +492,9 @@ function WorldScene({
         hideLabels={isModalOpen}
       />
 
-      {remotePlayers.map((remote) => (
+      {remotePlayers
+        .filter((remote) => (remote.zone ?? 'plaza') === 'plaza')
+        .map((remote) => (
         <RemoteAvatarItem
           key={remote.id}
           remote={remote}
@@ -384,17 +503,28 @@ function WorldScene({
           hideLabels={isModalOpen}
         />
       ))}
-
-      <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur luminanceThreshold={1.25} intensity={0.45} />
-        <Vignette eskil={false} offset={0.22} darkness={0.38} />
-      </EffectComposer>
     </>
   );
 }
 
 export function MetaverseCanvas(props: MetaverseCanvasProps) {
   const keysPressed = useRef<Set<string>>(new Set());
+  const plazaMemory = useRef<PlazaMemory>({ pos: [0, 0, 3.2], rotY: Math.PI });
+  const { onMoveSync, onPoseSync } = props;
+  const roomMatesRef = useRef<RemotePlayer[]>([]);
+  roomMatesRef.current =
+    props.activeInterior === 'plaza'
+      ? []
+      : props.remotePlayers.filter((remote) => remote.zone === props.activeInterior);
+  const indoorSync = useMemo<IndoorSync>(
+    () => ({
+      onMoveSync,
+      onPoseSync,
+      isSpotTaken: (x, z) =>
+        roomMatesRef.current.some((mate) => Math.hypot(mate.x - x, mate.z - z) < 0.7)
+    }),
+    [onMoveSync, onPoseSync]
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -416,6 +546,7 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
   return (
     <Canvas
       shadows
+      frameloop={props.isModalOpen ? 'never' : 'always'}
       dpr={[1, 1.5]}
       gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
       camera={{ position: [0, 8.6, 15.6], fov: 46 }}
@@ -432,14 +563,15 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
                 environmentIntensity={0.62}
               />
             ) : (
-              <Environment files="/assets/hdri/city_night_1k.hdr" environmentIntensity={0.35} />
+              <PastelSpaceEnvironment intensity={0.42} />
             )}
           </Suspense>
+          <IndoorSyncContext.Provider value={indoorSync}>
+          <Suspense fallback={null}>
           {props.activeInterior === 'study' && (
             <StudyCafeInterior
               profile={props.profile}
               selfId={props.selfId}
-              remotePlayers={props.remotePlayers}
               bubbles={props.bubbles}
               emojis={props.emojis}
               drink={props.drink}
@@ -454,7 +586,6 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
             <CinemaInterior
               profile={props.profile}
               selfId={props.selfId}
-              remotePlayers={props.remotePlayers}
               bubbles={props.bubbles}
               emojis={props.emojis}
               drink={props.drink}
@@ -469,7 +600,6 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
             <ArcadeInterior
               profile={props.profile}
               selfId={props.selfId}
-              remotePlayers={props.remotePlayers}
               bubbles={props.bubbles}
               emojis={props.emojis}
               drink={props.drink}
@@ -484,7 +614,6 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
             <CafeInterior
               profile={props.profile}
               selfId={props.selfId}
-              remotePlayers={props.remotePlayers}
               bubbles={props.bubbles}
               emojis={props.emojis}
               drink={props.drink}
@@ -499,7 +628,6 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
             <KaraokeInterior
               profile={props.profile}
               selfId={props.selfId}
-              remotePlayers={props.remotePlayers}
               bubbles={props.bubbles}
               emojis={props.emojis}
               drink={props.drink}
@@ -510,13 +638,24 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
               onOpenFeatureModal={props.onOpenFeatureModal}
             />
           )}
-          <EffectComposer multisampling={0}>
-            <Bloom mipmapBlur luminanceThreshold={1.25} intensity={0.4} />
-            <Vignette eskil={false} offset={0.22} darkness={0.38} />
-          </EffectComposer>
+          </Suspense>
+          </IndoorSyncContext.Provider>
+          {/* Everyone else who is in this same room, at their real position */}
+          {props.remotePlayers
+            .filter((remote) => remote.zone === props.activeInterior)
+            .map((remote) => (
+              <RemoteAvatarItem
+                key={remote.id}
+                remote={remote}
+                speechBubble={props.bubbles[remote.id]}
+                emojiReaction={props.emojis[remote.id]}
+                hideLabels={props.isModalOpen}
+                hideAuraRing
+              />
+            ))}
         </>
       ) : (
-        <WorldScene {...props} keysPressed={keysPressed} />
+        <WorldScene {...props} keysPressed={keysPressed} plazaMemory={plazaMemory} />
       )}
     </Canvas>
   );

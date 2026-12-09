@@ -1,6 +1,6 @@
 import type { Client } from '@colyseus/core';
 import { describe, expect, it, vi } from 'vitest';
-import { TownRoom } from './TownRoom.js';
+import { MAX_KARAOKE_QUEUE, TownRoom } from './TownRoom.js';
 
 type HandlerFn = (client: Client, payload: unknown) => void;
 
@@ -130,5 +130,68 @@ describe('TownRoom state & signaling', () => {
 
     room.trigger('shared_screen', c1, 'jfKfPfyJRdk');
     expect(room.state.sharedVideoId).toBe('jfKfPfyJRdk');
+  });
+  it('drops malformed doodle strokes, chat floods, and over-long karaoke queues', () => {
+    const room = new TestableTownRoom();
+    room.onCreate();
+    const { client: c1 } = makeClient('c1');
+    room.fakeClients.push(c1);
+    room.onJoin(c1, {
+      nickname: '멜로우',
+      avatarColor: '#'.padEnd(200, 'F'),
+      accessory: 'x'.repeat(200)
+    });
+    expect(room.state.players.get('c1')?.avatarColor.length).toBeLessThanOrEqual(16);
+    expect(room.state.players.get('c1')?.accessory.length).toBeLessThanOrEqual(24);
+
+    // Only x1 is a number: the other coordinates would have become NaN for every viewer
+    room.trigger('doodle_stroke', c1, { x1: 0.2, color: '#FF9EBB' });
+    room.trigger('doodle_stroke', c1, { x1: 0.2, y1: 'a', x2: null, y2: Number.NaN, color: '#FF9EBB' });
+    expect(room.broadcasts.filter((b) => b.type === 'doodle_stroke')).toHaveLength(0);
+
+    room.trigger('doodle_stroke', c1, { x1: -1, y1: 0.5, x2: 2, y2: 0.5, color: '#FF9EBB' });
+    const stroke = room.broadcasts.find((b) => b.type === 'doodle_stroke')?.message as {
+      x1: number;
+      x2: number;
+    };
+    expect(stroke.x1).toBe(0);
+    expect(stroke.x2).toBe(1);
+
+    for (let i = 0; i < 30; i += 1) {
+      room.trigger('chat', c1, `도배 ${i}`);
+    }
+    expect(room.broadcasts.filter((b) => b.type === 'chat')).toHaveLength(8);
+
+    for (let i = 0; i < MAX_KARAOKE_QUEUE + 20; i += 1) {
+      room.trigger('karaoke_add', c1, { title: `곡 ${i}`, artist: '가수' });
+    }
+    expect(room.state.karaokeCurrent.title).toBe('곡 0');
+    expect(room.state.karaokeQueue).toHaveLength(MAX_KARAOKE_QUEUE);
+  });
+
+  it('tracks which space a player is in and their seat height inside it', () => {
+    const room = new TestableTownRoom();
+    room.onCreate();
+    const { client: c1 } = makeClient('c1');
+    room.fakeClients.push(c1);
+    room.onJoin(c1, { nickname: '초코' });
+
+    const player = room.state.players.get('c1')!;
+    expect(player.zone).toBe('plaza');
+
+    room.trigger('zone', c1, 'study');
+    room.trigger('move', c1, { x: -1.35, z: -3.55, y: 0.18, rotationY: Math.PI });
+    expect(player.zone).toBe('study');
+    expect(player.y).toBeCloseTo(0.18);
+
+    // Unknown spaces and broken heights fall back to safe values
+    room.trigger('zone', c1, 'moon-base');
+    expect(player.zone).toBe('plaza');
+    room.trigger('move', c1, { x: 0, z: 0, y: Number.NaN });
+    expect(player.y).toBe(0);
+    room.trigger('move', c1, { x: 0, z: 0, y: 99 });
+    expect(player.y).toBe(3);
+    room.trigger('move', c1, { x: 1, z: 1 });
+    expect(player.y).toBe(0);
   });
 });
