@@ -1,6 +1,7 @@
 import type { Client } from '@colyseus/core';
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_KARAOKE_QUEUE, TownRoom } from './TownRoom.js';
+import type { TownDirectory, WhisperRecord } from '../services/townDirectory.js';
 
 type HandlerFn = (client: Client, payload: unknown) => void;
 
@@ -193,5 +194,143 @@ describe('TownRoom state & signaling', () => {
     expect(player.y).toBe(3);
     room.trigger('move', c1, { x: 1, z: 1 });
     expect(player.y).toBe(0);
+  });
+
+  it('delivers whispers only to the two people involved and stores them for signed-in accounts', async () => {
+    const saved: WhisperRecord[] = [];
+    const directory: TownDirectory = {
+      resolveUserId: async (token) => (token.startsWith('tok-') ? `user-${token.slice(4)}` : null),
+      saveWhisper: async (fromUserId, toUserId, text) => {
+        saved.push({ fromUserId, toUserId, text, createdAt: saved.length + 1 });
+      },
+      listWhispers: async (a, b) =>
+        saved.filter(
+          (m) => (m.fromUserId === a && m.toUserId === b) || (m.fromUserId === b && m.toUserId === a)
+        )
+    };
+    TownRoom.directory = directory;
+    try {
+      const room = new TestableTownRoom();
+      room.onCreate();
+      const { client: c1, sent: sent1 } = makeClient('c1');
+      const { client: c2, sent: sent2 } = makeClient('c2');
+      const { client: c3, sent: sent3 } = makeClient('c3');
+      room.fakeClients.push(c1, c2, c3);
+      room.onJoin(c1, { nickname: '초코', deviceToken: 'tok-a' });
+      room.onJoin(c2, { nickname: '딸기', deviceToken: 'tok-b' });
+      room.onJoin(c3, { nickname: '손님' });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      room.trigger('whisper', c1, { to: 'c2', text: '  안녕!  ' });
+      await Promise.resolve();
+      const got2 = sent2.find((m) => m.type === 'whisper')?.message as { text: string; recorded: boolean };
+      expect(got2.text).toBe('안녕!');
+      expect(got2.recorded).toBe(true);
+      expect(sent1.some((m) => m.type === 'whisper')).toBe(true);
+      expect(sent3.some((m) => m.type === 'whisper')).toBe(false);
+      expect(room.broadcasts.some((b) => b.type === 'whisper')).toBe(false);
+      expect(saved).toEqual([{ fromUserId: 'user-a', toUserId: 'user-b', text: '안녕!', createdAt: 1 }]);
+
+      // The other side opens the conversation later and gets the stored history
+      room.trigger('whisper_history', c2, 'c1');
+      await Promise.resolve();
+      await Promise.resolve();
+      const history = sent2.find((m) => m.type === 'whisper_history')?.message as {
+        recorded: boolean;
+        messages: { mine: boolean; text: string }[];
+      };
+      expect(history.recorded).toBe(true);
+      expect(history.messages).toEqual([{ mine: false, text: '안녕!', timestamp: 1 }]);
+
+      // A guest can whisper, but nothing is stored
+      room.trigger('whisper', c3, { to: 'c1', text: '저는 손님' });
+      await Promise.resolve();
+      const fromGuest = sent1.filter((m) => m.type === 'whisper').at(-1)?.message as { recorded: boolean };
+      expect(fromGuest.recorded).toBe(false);
+      expect(saved).toHaveLength(1);
+
+      // Nobody there, empty text, or whispering to yourself: nothing is delivered
+      room.trigger('whisper', c1, { to: 'ghost', text: '거기 있어?' });
+      expect(sent1.some((m) => m.type === 'whisper_failed')).toBe(true);
+      const before = sent1.length;
+      room.trigger('whisper', c1, { to: 'c1', text: '혼잣말' });
+      room.trigger('whisper', c1, { to: 'c2', text: '   ' });
+      expect(sent1.length).toBe(before);
+    } finally {
+      TownRoom.directory = null;
+    }
+  });
+
+  it('runs a rock-paper-scissors knockout and a ladder game for the whole room', () => {
+    vi.useFakeTimers();
+    try {
+      const room = new TestableTownRoom();
+      room.onCreate();
+      const { client: c1, sent: sent1 } = makeClient('c1');
+      const { client: c2 } = makeClient('c2');
+      const { client: c3 } = makeClient('c3');
+      room.fakeClients.push(c1, c2, c3);
+      room.onJoin(c1, { nickname: '초코' });
+      room.onJoin(c2, { nickname: '딸기' });
+      room.onJoin(c3, { nickname: '민트' });
+      const lastState = <T>(type: string) =>
+        room.broadcasts.filter((b) => b.type === type).at(-1)?.message as T;
+      type Rps = { phase: string; round: number; winnerId: string | null; players: { id: string; choice: string | null; alive: boolean }[] };
+
+      for (const c of [c1, c2, c3]) room.trigger('rps_join', c, null);
+      room.trigger('rps_start', c1, null);
+      expect(lastState<Rps>('rps_state').phase).toBe('choosing');
+
+      // Two players choose, the third lets the clock run out
+      room.trigger('rps_choose', c1, 'rock');
+      room.trigger('rps_choose', c2, 'scissors');
+      expect(lastState<Rps>('rps_state').players.every((p) => p.choice === null)).toBe(true);
+      vi.advanceTimersByTime(10_000);
+      const reveal = lastState<Rps>('rps_state');
+      expect(reveal.phase).toBe('reveal');
+      expect(reveal.players.filter((p) => p.alive).map((p) => p.id)).toEqual(['c1']);
+      vi.advanceTimersByTime(4_000);
+      expect(lastState<Rps>('rps_state')).toMatchObject({ phase: 'finished', winnerId: 'c1' });
+
+      // Next game: everyone chooses at once, so the result comes without waiting
+      room.trigger('rps_reset', c2, null);
+      room.trigger('rps_start', c2, null);
+      room.trigger('rps_choose', c1, 'paper');
+      room.trigger('rps_choose', c2, 'paper');
+      room.trigger('rps_choose', c3, 'rock');
+      expect(lastState<Rps>('rps_state').phase).toBe('reveal');
+      vi.advanceTimersByTime(4_000);
+      expect(lastState<Rps>('rps_state')).toMatchObject({ phase: 'choosing', round: 2 });
+      // One of the two finalists leaves the room: the other wins
+      room.onLeave(c2);
+      expect(lastState<Rps>('rps_state')).toMatchObject({ phase: 'finished', winnerId: 'c1' });
+
+      // Ladder: a line per participant, results written by players, revealed one by one
+      type Ladder = { phase: string; revealed: number; entries: { name: string }[]; results: string[]; paths: unknown[] };
+      room.trigger('ladder_add', c1, { self: true });
+      room.trigger('ladder_add', c3, { self: true });
+      room.trigger('ladder_add', c3, { name: '손님' });
+      room.trigger('ladder_result', c3, { index: 0, text: '설거지' });
+      expect(lastState<Ladder>('ladder_state')).toMatchObject({
+        phase: 'setup',
+        entries: [{ name: '초코' }, { name: '민트' }, { name: '손님' }],
+        results: ['설거지', '', ''],
+        paths: []
+      });
+      room.trigger('ladder_start', c1, null);
+      expect(lastState<Ladder>('ladder_state')).toMatchObject({ phase: 'revealing', revealed: 0 });
+      vi.advanceTimersByTime(4_500);
+      expect(lastState<Ladder>('ladder_state').revealed).toBe(1);
+      vi.advanceTimersByTime(9_000);
+      expect(lastState<Ladder>('ladder_state')).toMatchObject({ phase: 'done', revealed: 3 });
+
+      // Someone who opens the game late gets the current state of both games
+      room.trigger('party_sync', c1, null);
+      expect(sent1.filter((m) => m.type === 'ladder_state').at(-1)?.message).toMatchObject({ phase: 'done' });
+      room.onDispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

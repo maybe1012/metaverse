@@ -9,7 +9,7 @@ import type {
   OutfitType
 } from '../components/three/PastelAvatar';
 import { computeProximityVolume } from '../world/movementMath';
-import { encodeAppearance, parseAppearance, WS_URL } from './api';
+import { encodeAppearance, getDeviceToken, parseAppearance, WS_URL } from './api';
 
 export interface RemotePlayer {
   id: string;
@@ -63,6 +63,57 @@ export interface DoodleStroke {
   x2: number;
   y2: number;
   color: string;
+}
+
+/** One line of a private 1:1 conversation with another player. */
+export interface WhisperMessage {
+  id: string;
+  mine: boolean;
+  text: string;
+  timestamp: number;
+}
+
+/** A whisper that just arrived from someone else (used for the notification chip). */
+export interface IncomingWhisper {
+  from: string;
+  nickname: string;
+  text: string;
+  timestamp: number;
+}
+
+interface WhisperWire {
+  from: string;
+  to: string;
+  nickname: string;
+  text: string;
+  timestamp: number;
+  recorded: boolean;
+}
+
+export type RpsChoice = 'rock' | 'paper' | 'scissors';
+
+/** Rock-paper-scissors knockout as the server reports it. Hands are null until revealed. */
+export interface RpsGameView {
+  phase: 'lobby' | 'choosing' | 'reveal' | 'finished';
+  round: number;
+  remainingMs: number;
+  /** Local clock time when choosing ends (filled in when the state arrives). */
+  deadlineAt: number;
+  winnerId: string | null;
+  lastResult: 'win' | 'draw' | 'timeout' | null;
+  lastEliminated: string[];
+  players: { id: string; nickname: string; alive: boolean; chosen: boolean; choice: RpsChoice | null }[];
+}
+
+export interface LadderGameView {
+  phase: 'setup' | 'revealing' | 'done';
+  entries: { id: string; name: string; ownerId: string | null }[];
+  results: string[];
+  rows: number;
+  stepMs: number;
+  rungs: boolean[][];
+  paths: { points: [number, number][]; endColumn: number }[];
+  revealed: number;
 }
 
 export interface DiceRollEvent {
@@ -122,6 +173,8 @@ export function useTownMultiplayer(profile: AvatarProfile) {
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRefs = useRef<Map<string, HTMLAudioElement>>(new Map());
   const remotePlayersRef = useRef<RemotePlayer[]>([]);
+  const remoteSignatureRef = useRef('');
+  const karaokeSignatureRef = useRef('');
   const localPosRef = useRef<{ x: number; z: number; y?: number }>({ x: 0, z: 3.2 });
   const localZoneRef = useRef('plaza');
   const localRotationRef = useRef(0);
@@ -138,6 +191,13 @@ export function useTownMultiplayer(profile: AvatarProfile) {
   const [selfId, setSelfId] = useState<string>('local-self');
   const [remotePlayers, setRemotePlayers] = useState<RemotePlayer[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  /** Whisper threads keyed by the other player's session id. */
+  const [whisperThreads, setWhisperThreads] = useState<Record<string, WhisperMessage[]>>({});
+  /** Whether the thread with that player is stored on the server (both signed in). */
+  const [whisperRecorded, setWhisperRecorded] = useState<Record<string, boolean>>({});
+  const [lastWhisper, setLastWhisper] = useState<IncomingWhisper | null>(null);
+  const [rpsGame, setRpsGame] = useState<RpsGameView | null>(null);
+  const [ladderGame, setLadderGame] = useState<LadderGameView | null>(null);
   const [bubbles, setBubbles] = useState<Record<string, string>>({});
   const [emojis, setEmojis] = useState<Record<string, string>>({});
   const [micOn, setMicOn] = useState(false);
@@ -321,7 +381,9 @@ export function useTownMultiplayer(profile: AvatarProfile) {
           avatarColor: joinProfile.color,
           accessory: joinProfile.accessory,
           appearanceJson: encodeAppearance(joinProfile),
-          statusBadge: joinProfile.statusBadge
+          statusBadge: joinProfile.statusBadge,
+          // Proves which account this is, so whispers between two accounts can be stored
+          deviceToken: getDeviceToken()
         })
         .then((room) => {
           if (cancelled) {
@@ -383,8 +445,18 @@ export function useTownMultiplayer(profile: AvatarProfile) {
                 });
               }
             });
+            // Positions change many times a second. They are read straight from this ref by the
+            // 3D scene every frame; React only re-renders when something else changed (someone
+            // joined or left, changed clothes, sat down, entered a room...). Re-rendering the
+            // whole app for every step of every player is what made other avatars lag behind.
             remotePlayersRef.current = others;
-            setRemotePlayers(others);
+            const signature = JSON.stringify(
+              others.map((o) => ({ ...o, x: 0, y: 0, z: 0, rotationY: 0 }))
+            );
+            if (signature !== remoteSignatureRef.current) {
+              remoteSignatureRef.current = signature;
+              setRemotePlayers(others);
+            }
 
             // Voice bookkeeping: drop connections of players who left, and call players who
             // arrived while our microphone is already on (they would otherwise hear nothing).
@@ -407,13 +479,17 @@ export function useTownMultiplayer(profile: AvatarProfile) {
             setOxQuestion(state.oxQuestion || '');
             setSharedVideoId(state.sharedVideoId || '');
 
-            if (state.karaokeCurrent && state.karaokeCurrent.id) {
-              setKaraokeCurrent({ ...state.karaokeCurrent });
-            } else {
-              setKaraokeCurrent(null);
-            }
-            if (state.karaokeQueue) {
-              setKaraokeQueue(Array.from(state.karaokeQueue, (item) => ({ ...item })));
+            // Same idea for karaoke: only hand React a new object when the content changed
+            const nextCurrent =
+              state.karaokeCurrent && state.karaokeCurrent.id ? { ...state.karaokeCurrent } : null;
+            const nextQueue = state.karaokeQueue
+              ? Array.from(state.karaokeQueue, (item) => ({ ...item }))
+              : null;
+            const karaokeSignature = JSON.stringify([nextCurrent, nextQueue]);
+            if (karaokeSignature !== karaokeSignatureRef.current) {
+              karaokeSignatureRef.current = karaokeSignature;
+              setKaraokeCurrent(nextCurrent);
+              if (nextQueue) setKaraokeQueue(nextQueue);
             }
           };
 
@@ -425,6 +501,65 @@ export function useTownMultiplayer(profile: AvatarProfile) {
             };
             setChatMessages((prev) => [...prev.slice(-49), entry]);
             showBubble(msg.sessionId, msg.text);
+          });
+
+          room.onMessage('whisper', (msg: WhisperWire) => {
+            const mine = msg.from === room.sessionId;
+            const peerId = mine ? msg.to : msg.from;
+            const entry: WhisperMessage = {
+              id: `${msg.from}-${msg.timestamp}-${Math.random()}`,
+              mine,
+              text: msg.text,
+              timestamp: msg.timestamp
+            };
+            setWhisperThreads((prev) => ({
+              ...prev,
+              [peerId]: [...(prev[peerId] ?? []).slice(-99), entry]
+            }));
+            setWhisperRecorded((prev) =>
+              prev[peerId] === msg.recorded ? prev : { ...prev, [peerId]: msg.recorded }
+            );
+            if (!mine) {
+              setLastWhisper({
+                from: msg.from,
+                nickname: msg.nickname,
+                text: msg.text,
+                timestamp: msg.timestamp
+              });
+            }
+          });
+
+          room.onMessage(
+            'whisper_history',
+            (payload: {
+              with: string;
+              recorded: boolean;
+              messages: { mine: boolean; text: string; timestamp: number }[];
+            }) => {
+              setWhisperRecorded((prev) => ({ ...prev, [payload.with]: payload.recorded }));
+              // Unrecorded conversations only live in this tab: keep what we have
+              if (!payload.recorded) return;
+              setWhisperThreads((prev) => ({
+                ...prev,
+                [payload.with]: payload.messages.map((m, idx) => ({
+                  id: `h-${payload.with}-${m.timestamp}-${idx}`,
+                  mine: m.mine,
+                  text: m.text,
+                  timestamp: m.timestamp
+                }))
+              }));
+            }
+          );
+
+          room.onMessage('rps_state', (view: Omit<RpsGameView, 'deadlineAt'>) => {
+            setRpsGame({ ...view, deadlineAt: Date.now() + view.remainingMs });
+          });
+          room.onMessage('ladder_state', (view: LadderGameView) => {
+            setLadderGame(view);
+          });
+
+          room.onMessage('whisper_failed', () => {
+            // The other player left between opening the card and sending; the card shows it
           });
 
           room.onMessage('emoji', (payload: { sessionId: string; emoji: string }) => {
@@ -598,6 +733,28 @@ export function useTownMultiplayer(profile: AvatarProfile) {
     },
     [updateProximityAudioVolumes]
   );
+
+  const sendWhisper = useCallback((to: string, text: string) => {
+    const clean = text.trim();
+    if (!clean || !to) return;
+    roomRef.current?.send('whisper', { to, text: clean });
+  }, []);
+
+  /** Sends one of the party-game messages (rps_*, ladder_*, party_sync). */
+  const sendPartyGame = useCallback((type: string, payload: unknown = null) => {
+    roomRef.current?.send(type, payload);
+  }, []);
+
+  /** Call after signing in while connected, so the room learns which account this is. */
+  const identify = useCallback(() => {
+    const token = getDeviceToken();
+    if (token) roomRef.current?.send('identify', token);
+  }, []);
+
+  /** Asks the server for the stored conversation with that player (if both are signed in). */
+  const requestWhisperHistory = useCallback((withSessionId: string) => {
+    roomRef.current?.send('whisper_history', withSessionId);
+  }, []);
 
   const sendChat = useCallback(
     (text: string) => {
@@ -797,6 +954,17 @@ export function useTownMultiplayer(profile: AvatarProfile) {
     connected,
     selfId,
     remotePlayers,
+    /** Always-current players including positions; read it inside animation frames. */
+    remotePlayersRef,
+    whisperThreads,
+    whisperRecorded,
+    lastWhisper,
+    sendWhisper,
+    requestWhisperHistory,
+    identify,
+    rpsGame,
+    ladderGame,
+    sendPartyGame,
     chatMessages,
     bubbles,
     emojis,

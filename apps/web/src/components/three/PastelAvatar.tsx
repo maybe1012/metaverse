@@ -87,6 +87,8 @@ interface PastelAvatarProps {
   studyPhase?: StudyMicroPhase;
   phaseOffset?: number;
   hideAuraRing?: boolean;
+  /** Makes the avatar clickable (used for other players: opens their profile card). */
+  onSelect?: () => void;
 }
 
 const HVGIRL_MODEL_PATH = '/assets/models/HVGirl.glb';
@@ -418,7 +420,8 @@ export const PastelAvatar = forwardRef<Group, PastelAvatarProps>(function Pastel
     seatHeight = 0.45,
     studyPhase = 'auto',
     phaseOffset = 0,
-    hideAuraRing = false
+    hideAuraRing = false,
+    onSelect
   },
   forwardedRef
 ) {
@@ -429,6 +432,26 @@ export const PastelAvatar = forwardRef<Group, PastelAvatarProps>(function Pastel
 
   return (
     <group ref={forwardedRef} position={position} rotation={[0, rotationY, 0]}>
+      {onSelect && (
+        // Generous invisible hit area so small or far-away avatars are easy to tap
+        <mesh
+          position={[0, labelY * 0.42, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect();
+          }}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            document.body.style.cursor = 'pointer';
+          }}
+          onPointerOut={() => {
+            document.body.style.cursor = '';
+          }}
+        >
+          <capsuleGeometry args={[0.36, labelY * 0.5, 4, 10]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
       {!hideAuraRing && !isSeated && (
         <>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}>

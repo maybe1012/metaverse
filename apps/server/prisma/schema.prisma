@@ -26,6 +26,8 @@ model UserProfile {
   arcadeScores     ArcadeScore[]
   karaokeLogs      KaraokeSongLog[]
   sessions         DeviceSession[]
+  whispersSent     DirectMessage[]   @relation("whisperFrom")
+  whispersReceived DirectMessage[]   @relation("whisperTo")
 
   @@index([nickname])
 }
@@ -103,4 +105,19 @@ model KaraokeSongLog {
   user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, title, artist])
+}
+
+/// 1:1 whisper between two signed-in accounts (sent by clicking an avatar).
+model DirectMessage {
+  id         String   @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  text       String
+  createdAt  DateTime @default(now())
+
+  from UserProfile @relation("whisperFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  to   UserProfile @relation("whisperTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([fromUserId, toUserId, createdAt])
+  @@index([toUserId, fromUserId, createdAt])
 }

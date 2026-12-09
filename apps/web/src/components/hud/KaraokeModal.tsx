@@ -7,6 +7,7 @@ import {
   MicOff,
   Music2,
   Plus,
+  Search,
   SkipForward,
   Trash2,
   X
@@ -44,11 +45,15 @@ interface KaraokeModalProps {
   onClose: () => void;
 }
 
-const PRESET_MR_SONGS = [
-  { title: '밤양갱 (MR)', artist: '비비', youtubeUrl: 'https://www.youtube.com/watch?v=baJ5x04R7wM' },
-  { title: '벚꽃 엔딩 (가라오케)', artist: '버스커 버스커', youtubeUrl: 'https://www.youtube.com/watch?v=tXV7DFvSefo' },
-  { title: '첫 눈처럼 너에게 가겠다 (MR)', artist: '에일리', youtubeUrl: 'https://www.youtube.com/watch?v=6rS7OUGXUik' }
-];
+/** Quick searches. Songs are looked up live, so a deleted video can never be suggested. */
+const QUICK_SEARCHES = ['밤양갱', '벚꽃 엔딩', '좋은 날', '첫눈처럼 너에게 가겠다'];
+
+interface KaraokeVideo {
+  videoId: string;
+  title: string;
+  channel: string;
+  thumbnail: string;
+}
 
 const LOCAL_KARAOKE_KEY = 'mellowtown:karaokeFavorites';
 
@@ -86,7 +91,11 @@ export function KaraokeModal({
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
-  const [keyOffset, setKeyOffset] = useState(0);
+  const [searchText, setSearchText] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState<KaraokeVideo[] | null>(null);
+  const [searchNotice, setSearchNotice] = useState('');
+  const [manualOpen, setManualOpen] = useState(false);
   const [memo, setMemo] = useState('');
   const [favorites, setFavorites] = useState<FavoriteSongItem[]>([]);
   const [feedback, setFeedback] = useState('');
@@ -119,12 +128,53 @@ export function KaraokeModal({
       title: title.trim(),
       artist: artist.trim() || '미상',
       youtubeUrl: youtubeUrl.trim(),
-      keyOffset
+      keyOffset: 0
     });
     setTitle('');
     setArtist('');
     setYoutubeUrl('');
     setFeedback('예약 목록에 추가되었어요!');
+  };
+
+  const runSearch = async (text: string) => {
+    const q = text.trim();
+    if (!q || searching) return;
+    setSearching(true);
+    setSearchNotice('');
+    try {
+      const res = await apiRequest<{ available: boolean; videos: KaraokeVideo[]; notice?: string }>(
+        `/api/karaoke/search?q=${encodeURIComponent(q)}`
+      );
+      if (!res.available) {
+        setResults(null);
+        setManualOpen(true);
+        setSearchNotice('지금은 검색을 쓸 수 없어요. 유튜브 주소를 붙여 넣어 예약해 주세요.');
+      } else {
+        setResults(res.videos);
+        setSearchNotice(res.notice ?? (res.videos.length === 0 ? '검색 결과가 없어요. 다른 제목으로 찾아보세요.' : ''));
+        if (res.notice) setManualOpen(true);
+      }
+    } catch (error) {
+      setResults(null);
+      setManualOpen(true);
+      setSearchNotice(
+        error instanceof Error && error.message.includes('로그인')
+          ? '검색은 로그인한 뒤에 쓸 수 있어요. 유튜브 주소로는 바로 예약할 수 있어요.'
+          : '검색에 실패했어요. 유튜브 주소를 붙여 넣어 예약해 주세요.'
+      );
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const reserveVideo = (video: KaraokeVideo) => {
+    onAddSong({
+      title: video.title.slice(0, 80),
+      artist: video.channel || '미상',
+      youtubeUrl: `https://www.youtube.com/watch?v=${video.videoId}`,
+      keyOffset: 0
+    });
+    setFeedback(`"${video.title}" 예약 목록에 추가되었어요!`);
   };
 
   const handleLogCurrentAndNext = async () => {
@@ -252,8 +302,8 @@ export function KaraokeModal({
                   </p>
                   <p className="text-xs text-[#D6C9F5]">
                     {currentSong
-                      ? '유튜브 링크를 함께 넣으면 MR 영상이 바로 재생됩니다.'
-                      : '아래에서 노래를 예약하거나 추천 MR을 선택해 보세요.'}
+                      ? '영상이 없는 예약이에요. 검색해서 예약하면 MR 영상이 재생됩니다.'
+                      : '아래에서 노래를 검색해 예약해 보세요.'}
                   </p>
                 </div>
               )}
@@ -263,8 +313,18 @@ export function KaraokeModal({
                   <div>
                     <span className="font-extrabold text-[#FFE59E]">♪ {currentSong.title}</span>
                     <span className="ml-2 text-[#D9CEF7]">
-                      {currentSong.artist} · {currentSong.keyOffset >= 0 ? `+${currentSong.keyOffset}` : currentSong.keyOffset}키 · 예약: {currentSong.requestedBy}
+                      {currentSong.artist} · 예약: {currentSong.requestedBy}
                     </span>
+                    {currentVideoId && (
+                      <a
+                        href={`https://www.youtube.com/watch?v=${currentVideoId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ml-2 text-[11px] font-bold text-[#C9B6F2] underline underline-offset-2"
+                      >
+                        영상이 안 나오면 유튜브에서 열기 ↗
+                      </a>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <input
@@ -286,84 +346,124 @@ export function KaraokeModal({
               )}
             </div>
 
-            {/* Reserve Song Form */}
-            <form
-              onSubmit={handleReserve}
-              className="space-y-3 rounded-3xl border border-[#E5DAFC] bg-[#FAF7FF] p-4"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-[#4A3B32]">
-                  <Music2 className="h-4 w-4 text-[#9D82DE]" /> 곡 예약하기
-                </h3>
-                <div className="flex flex-wrap gap-1">
-                  {PRESET_MR_SONGS.map((preset) => (
-                    <button
-                      key={preset.title}
-                      type="button"
-                      onClick={() => {
-                        setTitle(preset.title);
-                        setArtist(preset.artist);
-                        setYoutubeUrl(preset.youtubeUrl);
-                      }}
-                      className="cursor-pointer rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#6B4BB8] hover:bg-[#EDE4FF]"
-                    >
-                      + {preset.title.split(' ')[0]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-2">
+            {/* Search and reserve */}
+            <div className="space-y-3 rounded-3xl border border-[#E5DAFC] bg-[#FAF7FF] p-4">
+              <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-[#4A3B32]">
+                <Music2 className="h-4 w-4 text-[#9D82DE]" /> 노래 검색해서 예약하기
+              </h3>
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runSearch(searchText);
+                }}
+              >
                 <input
                   type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="곡 제목 (필수)"
-                  className="rounded-2xl border border-[#E5DAFC] bg-white px-3 py-2 text-xs text-[#4A3B32]"
+                  value={searchText}
+                  maxLength={60}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="곡 제목이나 가수 (예: 밤양갱)"
+                  aria-label="노래 검색"
+                  className="min-w-0 flex-1 rounded-2xl border border-[#E5DAFC] bg-white px-3 py-2 text-xs text-[#4A3B32] outline-none focus:border-[#A98DF0]"
                 />
-                <input
-                  type="text"
-                  value={artist}
-                  onChange={(e) => setArtist(e.target.value)}
-                  placeholder="가수 이름"
-                  className="rounded-2xl border border-[#E5DAFC] bg-white px-3 py-2 text-xs text-[#4A3B32]"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={youtubeUrl}
-                  onChange={(e) => setYoutubeUrl(e.target.value)}
-                  placeholder="유튜브 MR URL (선택)"
-                  className="min-w-[180px] flex-1 rounded-2xl border border-[#E5DAFC] bg-white px-3 py-2 text-xs text-[#4A3B32]"
-                />
-                <div className="flex items-center gap-1 rounded-2xl bg-white px-3 py-1.5 text-xs font-bold text-[#4A3B32]">
-                  <span>키:</span>
-                  <button
-                    type="button"
-                    onClick={() => setKeyOffset((k) => Math.max(-4, k - 1))}
-                    className="cursor-pointer px-1 text-[#7E57C2]"
-                  >
-                    -
-                  </button>
-                  <span>{keyOffset >= 0 ? `+${keyOffset}` : keyOffset}</span>
-                  <button
-                    type="button"
-                    onClick={() => setKeyOffset((k) => Math.min(4, k + 1))}
-                    className="cursor-pointer px-1 text-[#7E57C2]"
-                  >
-                    +
-                  </button>
-                </div>
                 <button
                   type="submit"
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-2xl bg-[#A98DF0] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#9373E6]"
+                  disabled={!searchText.trim() || searching}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-2xl bg-[#A98DF0] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#9373E6] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Plus className="h-3.5 w-3.5" /> 예약
+                  <Search className="h-3.5 w-3.5" /> {searching ? '찾는 중…' : '검색'}
                 </button>
+              </form>
+              <div className="flex flex-wrap gap-1">
+                {QUICK_SEARCHES.map((word) => (
+                  <button
+                    key={word}
+                    type="button"
+                    onClick={() => {
+                      setSearchText(word);
+                      void runSearch(word);
+                    }}
+                    className="cursor-pointer rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#6B4BB8] hover:bg-[#EDE4FF]"
+                  >
+                    {word}
+                  </button>
+                ))}
               </div>
-            </form>
+
+              {searchNotice && <p className="text-[11px] font-bold text-[#8C6BD6]">{searchNotice}</p>}
+
+              {results && results.length > 0 && (
+                <ul className="max-h-64 space-y-1.5 overflow-y-auto" aria-label="검색 결과">
+                  {results.map((video) => (
+                    <li key={video.videoId} className="flex items-center gap-2.5 rounded-2xl bg-white p-1.5">
+                      <img
+                        src={video.thumbnail}
+                        alt=""
+                        loading="lazy"
+                        className="h-12 w-20 shrink-0 rounded-xl object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-[#4A3B32]">{video.title}</div>
+                        <div className="truncate text-[11px] text-[#9A8174]">{video.channel}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => reserveVideo(video)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-[#F2ECFF] px-3 py-1.5 text-[11px] font-extrabold text-[#6B4BB8] hover:bg-[#E5DAFC]"
+                      >
+                        <Plus className="h-3 w-3" /> 예약
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setManualOpen((open) => !open)}
+                aria-expanded={manualOpen}
+                className="cursor-pointer text-[11px] font-bold text-[#8C7468] underline-offset-2 hover:underline"
+              >
+                {manualOpen ? '▾' : '▸'} 유튜브 주소로 직접 예약
+              </button>
+              {manualOpen && (
+                <form onSubmit={handleReserve} className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="곡 제목 (필수)"
+                      className="rounded-2xl border border-[#E5DAFC] bg-white px-3 py-2 text-xs text-[#4A3B32] outline-none focus:border-[#A98DF0]"
+                    />
+                    <input
+                      type="text"
+                      value={artist}
+                      onChange={(e) => setArtist(e.target.value)}
+                      placeholder="가수 이름"
+                      className="rounded-2xl border border-[#E5DAFC] bg-white px-3 py-2 text-xs text-[#4A3B32] outline-none focus:border-[#A98DF0]"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={youtubeUrl}
+                      onChange={(e) => setYoutubeUrl(e.target.value)}
+                      placeholder="유튜브 영상 주소"
+                      className="min-w-0 flex-1 rounded-2xl border border-[#E5DAFC] bg-white px-3 py-2 text-xs text-[#4A3B32] outline-none focus:border-[#A98DF0]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!title.trim()}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-2xl bg-[#A98DF0] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#9373E6] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> 예약
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
 
           {/* Right: Shared Queue + My Favorites TOP */}
@@ -422,10 +522,7 @@ export function KaraokeModal({
                           {idx + 1}. {fav.title}{' '}
                           <span className="font-semibold text-[#8C7468]">- {fav.artist}</span>
                         </div>
-                        <div className="text-[11px] text-[#9A8174]">
-                          선호 키 {fav.keyOffset >= 0 ? `+${fav.keyOffset}` : fav.keyOffset}
-                          {fav.memo ? ` · "${fav.memo}"` : ''}
-                        </div>
+                        {fav.memo && <div className="text-[11px] text-[#9A8174]">&ldquo;{fav.memo}&rdquo;</div>}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="rounded-full bg-[#F2ECFF] px-2 py-0.5 font-extrabold text-[#6B4BB8]">

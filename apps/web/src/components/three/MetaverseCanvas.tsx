@@ -82,6 +82,8 @@ interface MetaverseCanvasProps {
   isStudying: boolean;
   selfId: string;
   remotePlayers: RemotePlayer[];
+  /** Live copy of remotePlayers with up-to-the-frame positions (the prop above only changes on non-position updates). */
+  remotePlayersLive: React.MutableRefObject<RemotePlayer[]>;
   bubbles: Record<string, string>;
   emojis: Record<string, string>;
   drink: string;
@@ -92,6 +94,8 @@ interface MetaverseCanvasProps {
   sharedVideoId?: string;
   onOpenSharedScreen?: () => void;
   onOxPadSelect?: (choice: 'O' | 'X') => void;
+  /** Another player's avatar was clicked. */
+  onSelectPlayer?: (sessionId: string) => void;
   onMoveSync: (x: number, z: number, rotationY: number, y?: number) => void;
   onPoseSync?: (poseMode: AvatarPoseMode, seatHeight?: number) => void;
   targetOverride: [number, number] | null;
@@ -119,9 +123,13 @@ function RemoteAvatarItem({
   speechBubble,
   emojiReaction,
   hideLabels,
-  hideAuraRing
+  hideAuraRing,
+  live,
+  onSelect
 }: {
+  onSelect?: (sessionId: string) => void;
   remote: RemotePlayer;
+  live: React.MutableRefObject<RemotePlayer[]>;
   speechBubble?: string;
   emojiReaction?: string;
   hideLabels?: boolean;
@@ -130,19 +138,27 @@ function RemoteAvatarItem({
   const groupRef = useRef<Group>(null);
   const movingRef = useRef(false);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const g = groupRef.current;
     if (!g) return;
-    const dx = remote.x - g.position.x;
-    const dz = remote.z - g.position.z;
+    // Freshest position straight from the network state, not from the last React render
+    const target = live.current.find((p) => p.id === remote.id) ?? remote;
+    // Time-based smoothing: catches up equally fast at 60 fps and at 10 fps
+    const follow = 1 - Math.exp(-Math.min(delta, 0.25) * 15);
+    const dx = target.x - g.position.x;
+    const dz = target.z - g.position.z;
     const dist = Math.hypot(dx, dz);
     movingRef.current = dist > 0.04;
-    if (dist > 0.005) {
-      g.position.x += dx * 0.22;
-      g.position.z += dz * 0.22;
+    if (dist > 4) {
+      // Teleport (changed room, sat on a far seat): do not slide across the map
+      g.position.x = target.x;
+      g.position.z = target.z;
+    } else if (dist > 0.005) {
+      g.position.x += dx * follow;
+      g.position.z += dz * follow;
     }
-    g.position.y += ((remote.y ?? 0) - g.position.y) * 0.3;
-    g.rotation.y = lerpAngle(g.rotation.y, remote.rotationY, 0.22);
+    g.position.y += ((target.y ?? 0) - g.position.y) * follow;
+    g.rotation.y = lerpAngle(g.rotation.y, target.rotationY, follow);
   });
 
   return (
@@ -175,6 +191,7 @@ function RemoteAvatarItem({
       voiceActive={remote.voiceActive}
       hideLabels={hideLabels}
       hideAuraRing={hideAuraRing}
+      onSelect={onSelect ? () => onSelect(remote.id) : undefined}
     />
   );
 }
@@ -183,6 +200,8 @@ function WorldScene({
   profile,
   selfId,
   remotePlayers,
+  remotePlayersLive,
+  onSelectPlayer,
   bubbles,
   emojis,
   drink,
@@ -498,6 +517,8 @@ function WorldScene({
         <RemoteAvatarItem
           key={remote.id}
           remote={remote}
+          live={remotePlayersLive}
+          onSelect={onSelectPlayer}
           speechBubble={bubbles[remote.id]}
           emojiReaction={emojis[remote.id]}
           hideLabels={isModalOpen}
@@ -511,19 +532,17 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
   const keysPressed = useRef<Set<string>>(new Set());
   const plazaMemory = useRef<PlazaMemory>({ pos: [0, 0, 3.2], rotY: Math.PI });
   const { onMoveSync, onPoseSync } = props;
-  const roomMatesRef = useRef<RemotePlayer[]>([]);
-  roomMatesRef.current =
-    props.activeInterior === 'plaza'
-      ? []
-      : props.remotePlayers.filter((remote) => remote.zone === props.activeInterior);
+  const { remotePlayersLive, activeInterior } = props;
   const indoorSync = useMemo<IndoorSync>(
     () => ({
       onMoveSync,
       onPoseSync,
       isSpotTaken: (x, z) =>
-        roomMatesRef.current.some((mate) => Math.hypot(mate.x - x, mate.z - z) < 0.7)
+        remotePlayersLive.current.some(
+          (mate) => mate.zone === activeInterior && Math.hypot(mate.x - x, mate.z - z) < 0.7
+        )
     }),
-    [onMoveSync, onPoseSync]
+    [onMoveSync, onPoseSync, remotePlayersLive, activeInterior]
   );
 
   useEffect(() => {
@@ -647,6 +666,8 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
               <RemoteAvatarItem
                 key={remote.id}
                 remote={remote}
+                live={props.remotePlayersLive}
+                onSelect={props.onSelectPlayer}
                 speechBubble={props.bubbles[remote.id]}
                 emojiReaction={props.emojis[remote.id]}
                 hideLabels={props.isModalOpen}

@@ -62,6 +62,12 @@ const AuthOnboardingModal = lazy(() =>
   import('./components/hud/AuthOnboardingModal').then((m) => ({ default: m.AuthOnboardingModal }))
 );
 
+import { PlayerCardPanel } from './components/hud/PlayerCardPanel';
+
+const PartyGamesModal = lazy(() =>
+  import('./components/hud/PartyGamesModal').then((m) => ({ default: m.PartyGamesModal }))
+);
+
 const DOCK_SHORT_NAMES: Record<string, string> = {
   study: '스터디',
   cinema: '영화관',
@@ -88,6 +94,11 @@ export function App() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [quickChat, setQuickChat] = useState('');
   const [copiedToast, setCopiedToast] = useState(false);
+  // Profile card + whisper thread of the avatar that was clicked
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [selectedPlayerName, setSelectedPlayerName] = useState('');
+  const [isPartyGamesOpen, setIsPartyGamesOpen] = useState(false);
+  const [whisperNotice, setWhisperNotice] = useState<{ from: string; nickname: string; text: string } | null>(null);
 
   // Study Cafe interior timer & white noise ambience
   const [isStudying, setIsStudying] = useState(false);
@@ -98,7 +109,11 @@ export function App() {
 
   const joystickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const isAnyModalOpen = Boolean(
-    openZone || isAvatarModalOpen || activityModalTab || authStatus === 'needs-auth'
+    openZone ||
+      isAvatarModalOpen ||
+      activityModalTab ||
+      isPartyGamesOpen ||
+      authStatus === 'needs-auth'
   );
 
   // Attempt silent device-token auto-reconnect on boot
@@ -193,6 +208,33 @@ export function App() {
     sendZone(activeInterior);
   }, [activeInterior, sendZone]);
 
+  const { remotePlayers, requestWhisperHistory, identify, lastWhisper } = multiplayer;
+  const openPlayerCard = useCallback(
+    (sessionId: string) => {
+      const found = remotePlayers.find((p) => p.id === sessionId);
+      setSelectedPlayerId(sessionId);
+      setSelectedPlayerName(found?.nickname ?? '친구');
+      setWhisperNotice((prev) => (prev?.from === sessionId ? null : prev));
+      requestWhisperHistory(sessionId);
+    },
+    [remotePlayers, requestWhisperHistory]
+  );
+
+  // Signing in after the room was joined as a guest: tell the room which account this is
+  useEffect(() => {
+    if (authStatus === 'authenticated' && multiplayer.connected) identify();
+  }, [authStatus, multiplayer.connected, identify]);
+
+  // A whisper from someone whose card is not open shows up as a notification chip
+  const selectedPlayerIdRef = useRef<string | null>(null);
+  selectedPlayerIdRef.current = selectedPlayerId;
+  useEffect(() => {
+    if (!lastWhisper || lastWhisper.from === selectedPlayerIdRef.current) return;
+    setWhisperNotice({ from: lastWhisper.from, nickname: lastWhisper.nickname, text: lastWhisper.text });
+    const timer = window.setTimeout(() => setWhisperNotice(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [lastWhisper]);
+
   const exitInterior = useCallback(() => {
     setActiveInterior('plaza');
     setOpenZone(null);
@@ -235,10 +277,13 @@ export function App() {
         enterZone(nearZone);
       } else if (e.code === 'Escape') {
         if (authStatus === 'needs-auth') return;
-        if (isAnyModalOpen || isChatOpen || isPlayMenuOpen) {
+        if (selectedPlayerId) {
+          setSelectedPlayerId(null);
+        } else if (isAnyModalOpen || isChatOpen || isPlayMenuOpen) {
           setOpenZone(null);
           setIsAvatarModalOpen(false);
           setActivityModalTab(null);
+          setIsPartyGamesOpen(false);
           setIsChatOpen(false);
           setIsPlayMenuOpen(false);
         } else if (activeInterior !== 'plaza') {
@@ -256,7 +301,8 @@ export function App() {
     isAnyModalOpen,
     isChatOpen,
     isPlayMenuOpen,
-    nearZone
+    nearZone,
+    selectedPlayerId
   ]);
 
   const activeZoneConfig =
@@ -271,6 +317,7 @@ export function App() {
         isStudying={isStudying}
         selfId={multiplayer.selfId}
         remotePlayers={multiplayer.remotePlayers}
+        remotePlayersLive={multiplayer.remotePlayersRef}
         bubbles={multiplayer.bubbles}
         emojis={multiplayer.emojis}
         drink={multiplayer.drink}
@@ -296,7 +343,33 @@ export function App() {
           if (activeZoneConfig) setOpenZone(activeZoneConfig);
         }}
         isModalOpen={isAnyModalOpen}
+        onSelectPlayer={openPlayerCard}
       />
+
+      {/* Incoming whisper notification */}
+      {whisperNotice && !isAnyModalOpen && (
+        <button
+          type="button"
+          onClick={() => openPlayerCard(whisperNotice.from)}
+          className="app-glass-light fixed left-1/2 top-16 z-40 flex max-w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-[#3A2D28] shadow-lg sm:top-20"
+        >
+          <span>💌</span>
+          <span className="shrink-0">{whisperNotice.nickname}</span>
+          <span className="min-w-0 truncate font-medium text-[#6B574C]">{whisperNotice.text}</span>
+        </button>
+      )}
+
+      {selectedPlayerId && !isAnyModalOpen && (
+        <PlayerCardPanel
+          player={remotePlayers.find((p) => p.id === selectedPlayerId) ?? null}
+          fallbackNickname={selectedPlayerName}
+          messages={multiplayer.whisperThreads[selectedPlayerId] ?? []}
+          recorded={multiplayer.whisperRecorded[selectedPlayerId]}
+          connected={multiplayer.connected}
+          onSend={(text) => multiplayer.sendWhisper(selectedPlayerId, text)}
+          onClose={() => setSelectedPlayerId(null)}
+        />
+      )}
 
       {/* Silent Auto-Reconnect Toast */}
       {authStatus === 'checking' && (
@@ -467,6 +540,13 @@ export function App() {
                       className="cursor-pointer rounded-full bg-gradient-to-r from-[#7DD3FC] to-[#818CF8] px-4 py-1.5 text-xs font-bold text-white shadow-sm"
                     >
                       🎮 스트레스 게임 3종
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsPartyGamesOpen(true)}
+                      className="cursor-pointer rounded-full bg-gradient-to-r from-[#FF85A9] to-[#B794F4] px-4 py-1.5 text-xs font-bold text-white shadow-sm"
+                    >
+                      🎉 같이 하는 게임
                     </button>
                   </div>
                 )}
@@ -869,6 +949,17 @@ export function App() {
             }}
             onStatusChange={updateStatusBadge}
             onClose={() => setOpenZone(null)}
+          />
+        )}
+
+        {isPartyGamesOpen && (
+          <PartyGamesModal
+            selfId={multiplayer.selfId}
+            connected={multiplayer.connected}
+            rps={multiplayer.rpsGame}
+            ladder={multiplayer.ladderGame}
+            send={multiplayer.sendPartyGame}
+            onClose={() => setIsPartyGamesOpen(false)}
           />
         )}
 

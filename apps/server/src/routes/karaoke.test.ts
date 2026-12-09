@@ -45,7 +45,14 @@ describe('karaoke API routes', () => {
   beforeAll(async () => {
     const app = express();
     app.use(express.json());
-    app.use(createKaraokeRouter(createMemoryKaraokeRepo()));
+    app.use(
+      createKaraokeRouter(createMemoryKaraokeRepo(), async (query) => ({
+        available: true,
+        videos: query
+          ? [{ videoId: 'yckntxi09C8', title: `${query} MR`, channel: 'TJ', thumbnail: '' }]
+          : []
+      }))
+    );
     server = http.createServer(app);
     await new Promise<void>((resolve) => {
       server.listen(0, '127.0.0.1', () => resolve());
@@ -60,6 +67,14 @@ describe('karaoke API routes', () => {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
+  });
+
+  it('returns search results for the reserve list', async () => {
+    const res = await fetch(`${baseUrl}/api/karaoke/search?q=${encodeURIComponent('밤양갱')}`);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { available: boolean; videos: { videoId: string; title: string }[] };
+    expect(data.available).toBe(true);
+    expect(data.videos[0]).toMatchObject({ videoId: 'yckntxi09C8', title: '밤양갱 MR' });
   });
 
   it('accumulates singCount on repeated songs and returns sorted favorites', async () => {

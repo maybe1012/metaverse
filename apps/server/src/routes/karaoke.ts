@@ -6,6 +6,9 @@ import {
   sortFavoriteSongs,
   type KaraokeSongLogRecord
 } from '../services/karaokeUtils.js';
+import { searchKaraokeVideos, type KaraokeSearchResult } from '../services/karaokeSearch.js';
+
+export type KaraokeSearcher = (query: string) => Promise<KaraokeSearchResult>;
 
 export interface KaraokeRepository {
   logSong(input: {
@@ -59,8 +62,21 @@ const prismaKaraokeRepo: KaraokeRepository = {
   }
 };
 
-export function createKaraokeRouter(repo: KaraokeRepository = prismaKaraokeRepo) {
+export function createKaraokeRouter(
+  repo: KaraokeRepository = prismaKaraokeRepo,
+  search: KaraokeSearcher = (query) => searchKaraokeVideos(query)
+) {
   const router = Router();
+
+  router.get('/api/karaoke/search', async (req, res) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q : '';
+      res.json(await search(q));
+    } catch (error) {
+      console.error('GET /api/karaoke/search error:', error);
+      res.status(500).json({ error: '노래 검색에 실패했습니다.' });
+    }
+  });
 
   router.post('/api/karaoke/logs', async (req, res) => {
     try {

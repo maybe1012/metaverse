@@ -6,6 +6,7 @@ import { createExpressApp } from './app.js';
 import { prisma } from './db.js';
 import { TownRoom } from './rooms/TownRoom.js';
 import { buildColyseusScaling } from './services/colyseusOptions.js';
+import { createPrismaTownDirectory } from './services/townDirectory.js';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
@@ -47,6 +48,7 @@ const gameServer = new Server({
   ...(scaling.presence ? { presence: scaling.presence } : {})
 });
 
+TownRoom.directory = createPrismaTownDirectory();
 gameServer.define('town', TownRoom).filterBy(['roomCode']);
 
 httpServer.listen(PORT, () => {

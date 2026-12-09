@@ -1,6 +1,32 @@
 import { Room, type Client } from '@colyseus/core';
 import { ArraySchema, MapSchema, Schema, type } from '@colyseus/schema';
 import { clampCoord, sanitizeChatText, sanitizeNickname } from './townUtils.js';
+import type { TownDirectory } from '../services/townDirectory.js';
+import {
+  LADDER_STEP_MS,
+  RPS_CHOOSE_MS,
+  RPS_REVEAL_MS,
+  createLadderState,
+  createRpsState,
+  isRpsChoice,
+  ladderAdd,
+  ladderAdvance,
+  ladderForget,
+  ladderRemove,
+  ladderReset,
+  ladderSetResult,
+  ladderStart,
+  ladderView,
+  rpsAdvance,
+  rpsChoose,
+  rpsEveryoneChose,
+  rpsJoin,
+  rpsLeave,
+  rpsReset,
+  rpsResolveRound,
+  rpsStart,
+  rpsView
+} from './partyGames.js';
 
 export class PlayerState extends Schema {
   @type('string') id = '';
@@ -47,6 +73,8 @@ export interface JoinOptions {
   avatarColor?: string;
   accessory?: string;
   appearanceJson?: string;
+  /** Device token of a signed-in account; lets whispers be stored under that account. */
+  deviceToken?: string;
   statusBadge?: string;
 }
 
@@ -93,15 +121,158 @@ export const MAX_TOWN_CLIENTS = 50;
 export const MAX_KARAOKE_QUEUE = 50;
 /** Chat / emoji / dice / doodle budget per client inside one window. */
 const BURST_WINDOW_MS = 3000;
-const BURST_LIMITS = { chat: 8, emoji: 12, dice: 6, doodle: 400 } as const;
+const BURST_LIMITS = { chat: 8, emoji: 12, dice: 6, doodle: 400, history: 6, party: 30 } as const;
 
 function clampUnit(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   return Math.max(0, Math.min(1, value));
 }
 
+/** How many stored whispers are sent back when a conversation is opened. */
+export const WHISPER_HISTORY_LIMIT = 50;
+
 export class TownRoom extends Room<TownState> {
+  /** Database access for account lookup and stored whispers; null means "nothing is stored". */
+  static directory: TownDirectory | null = null;
+
   maxClients = MAX_TOWN_CLIENTS;
+  /** sessionId → account id, only for connections that proved a valid device token. Never synced to clients. */
+  private userIds = new Map<string, string>();
+
+  // Party games played together in the arcade (rules live in partyGames.ts)
+  private rps = createRpsState();
+  private ladder = createLadderState();
+  private rpsTimer: ReturnType<typeof setTimeout> | null = null;
+  private ladderTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private pushRps(): void {
+    this.broadcast('rps_state', rpsView(this.rps, Date.now()));
+  }
+
+  private pushLadder(): void {
+    this.broadcast('ladder_state', ladderView(this.ladder));
+  }
+
+  private scheduleRps(ms: number, run: () => void): void {
+    if (this.rpsTimer) clearTimeout(this.rpsTimer);
+    this.rpsTimer = setTimeout(() => {
+      this.rpsTimer = null;
+      run();
+    }, ms);
+  }
+
+  /** Shows the hands, then either crowns the winner or starts the next round. */
+  private revealRpsRound(): void {
+    if (this.rps.phase !== 'choosing') return;
+    rpsResolveRound(this.rps);
+    this.pushRps();
+    this.scheduleRps(RPS_REVEAL_MS, () => {
+      rpsAdvance(this.rps, Date.now());
+      this.pushRps();
+      if (this.rps.phase === 'choosing') {
+        this.scheduleRps(RPS_CHOOSE_MS, () => this.revealRpsRound());
+      }
+    });
+  }
+
+  /** Someone left the game or the room in the middle of it. */
+  private settleRpsAfterLeave(): void {
+    if (this.rps.phase === 'choosing') {
+      const alive = this.rps.players.filter((p) => p.alive).length;
+      if (alive <= 1) {
+        if (this.rpsTimer) clearTimeout(this.rpsTimer);
+        this.rpsTimer = null;
+        rpsAdvance(this.rps, Date.now());
+      } else if (rpsEveryoneChose(this.rps)) {
+        this.revealRpsRound();
+        return;
+      }
+    } else if (this.rps.phase === 'finished' && this.rps.players.length === 0) {
+      rpsReset(this.rps);
+    }
+    this.pushRps();
+  }
+
+  private stepLadder(): void {
+    if (this.ladderTimer) clearTimeout(this.ladderTimer);
+    this.ladderTimer = setTimeout(() => {
+      this.ladderTimer = null;
+      const more = ladderAdvance(this.ladder);
+      this.pushLadder();
+      if (more) this.stepLadder();
+    }, LADDER_STEP_MS);
+  }
+
+  private bindPartyGames(): void {
+    this.bindMessage<null>('party_sync', (client) => {
+      client.send('rps_state', rpsView(this.rps, Date.now()));
+      client.send('ladder_state', ladderView(this.ladder));
+    });
+
+    // ── Rock · paper · scissors knockout ──
+    this.bindMessage<null>('rps_join', (client) => {
+      const player = this.state.players.get(client.sessionId);
+      if (player && rpsJoin(this.rps, client.sessionId, player.nickname)) this.pushRps();
+    });
+    this.bindMessage<null>('rps_leave', (client) => {
+      if (rpsLeave(this.rps, client.sessionId)) this.settleRpsAfterLeave();
+    });
+    this.bindMessage<null>('rps_start', (client) => {
+      if (!rpsStart(this.rps, client.sessionId, Date.now())) return;
+      this.pushRps();
+      this.scheduleRps(RPS_CHOOSE_MS, () => this.revealRpsRound());
+    });
+    this.bindMessage<string>('rps_choose', (client, choice) => {
+      if (!isRpsChoice(choice) || !rpsChoose(this.rps, client.sessionId, choice)) return;
+      if (rpsEveryoneChose(this.rps)) {
+        // Everybody is in: no need to wait for the clock
+        this.revealRpsRound();
+      } else {
+        this.pushRps();
+      }
+    });
+    this.bindMessage<null>('rps_reset', (client) => {
+      if (this.rps.phase !== 'finished') return;
+      if (!this.state.players.has(client.sessionId)) return;
+      rpsReset(this.rps);
+      this.pushRps();
+    });
+
+    // ── Ladder game ──
+    this.bindMessage<{ name?: string; self?: boolean }>('ladder_add', (client, payload) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player || !this.allowBurst(client.sessionId, 'party')) return;
+      const added = payload?.self
+        ? ladderAdd(this.ladder, player.nickname, client.sessionId)
+        : ladderAdd(this.ladder, payload?.name, null);
+      if (added) this.pushLadder();
+    });
+    this.bindMessage<string>('ladder_remove', (client, entryId) => {
+      if (!this.state.players.has(client.sessionId)) return;
+      if (ladderRemove(this.ladder, entryId)) this.pushLadder();
+    });
+    this.bindMessage<{ index?: number; text?: string }>('ladder_result', (client, payload) => {
+      if (!this.state.players.has(client.sessionId)) return;
+      if (!this.allowBurst(client.sessionId, 'party')) return;
+      if (ladderSetResult(this.ladder, payload?.index, payload?.text)) this.pushLadder();
+    });
+    this.bindMessage<null>('ladder_start', (client) => {
+      if (!this.state.players.has(client.sessionId)) return;
+      if (!ladderStart(this.ladder)) return;
+      this.pushLadder();
+      this.stepLadder();
+    });
+    this.bindMessage<null>('ladder_reset', (client) => {
+      if (!this.state.players.has(client.sessionId) || this.ladder.phase !== 'done') return;
+      ladderReset(this.ladder);
+      this.pushLadder();
+    });
+  }
+
+  onDispose(): void {
+    if (this.rpsTimer) clearTimeout(this.rpsTimer);
+    if (this.ladderTimer) clearTimeout(this.ladderTimer);
+  }
 
   private burstCounters = new Map<string, { windowStart: number; count: number }>();
 
@@ -129,6 +300,7 @@ export class TownRoom extends Room<TownState> {
 
   onCreate(): void {
     this.setState(new TownState());
+    this.bindPartyGames();
 
     this.bindMessage<MovePayload>('move', (client, payload) => {
       const player = this.state.players.get(client.sessionId);
@@ -201,6 +373,74 @@ export class TownRoom extends Room<TownState> {
         text: clean,
         timestamp: Date.now()
       });
+    });
+
+    // 1:1 whisper: delivered only to the two people involved, and stored when both are signed in
+    this.bindMessage<{ to?: string; text?: string }>('whisper', (client, payload) => {
+      const player = this.state.players.get(client.sessionId);
+      const to = typeof payload?.to === 'string' ? payload.to : '';
+      const clean = sanitizeChatText(payload?.text);
+      if (!player || !clean || !to || to === client.sessionId) return;
+      if (!this.allowBurst(client.sessionId, 'chat')) return;
+      const target = this.findClient(to);
+      if (!target || !this.state.players.has(to)) {
+        client.send('whisper_failed', { to, reason: 'offline' });
+        return;
+      }
+      const fromUserId = this.userIds.get(client.sessionId);
+      const toUserId = this.userIds.get(to);
+      const directory = TownRoom.directory;
+      const recorded = Boolean(directory && fromUserId && toUserId && fromUserId !== toUserId);
+      const message = {
+        from: client.sessionId,
+        to,
+        nickname: player.nickname,
+        text: clean,
+        timestamp: Date.now(),
+        recorded
+      };
+      target.send('whisper', message);
+      client.send('whisper', message);
+      if (recorded && directory && fromUserId && toUserId) {
+        void directory.saveWhisper(fromUserId, toUserId, clean).catch((error: unknown) => {
+          console.error('whisper save failed:', error);
+        });
+      }
+    });
+
+    // Sent after signing in while already connected (the join happened as a guest)
+    this.bindMessage<string>('identify', (client, token) => {
+      if (!this.allowBurst(client.sessionId, 'history')) return;
+      this.identify(client, token);
+    });
+
+    this.bindMessage<string>('whisper_history', (client, withSessionId) => {
+      if (typeof withSessionId !== 'string' || !this.state.players.has(withSessionId)) return;
+      if (!this.allowBurst(client.sessionId, 'history')) return;
+      const myUserId = this.userIds.get(client.sessionId);
+      const otherUserId = this.userIds.get(withSessionId);
+      const directory = TownRoom.directory;
+      if (!directory || !myUserId || !otherUserId || myUserId === otherUserId) {
+        client.send('whisper_history', { with: withSessionId, recorded: false, messages: [] });
+        return;
+      }
+      void directory
+        .listWhispers(myUserId, otherUserId, WHISPER_HISTORY_LIMIT)
+        .then((rows) => {
+          client.send('whisper_history', {
+            with: withSessionId,
+            recorded: true,
+            messages: rows.map((row) => ({
+              mine: row.fromUserId === myUserId,
+              text: row.text,
+              timestamp: row.createdAt
+            }))
+          });
+        })
+        .catch((error: unknown) => {
+          console.error('whisper history failed:', error);
+          client.send('whisper_history', { with: withSessionId, recorded: false, messages: [] });
+        });
     });
 
     this.bindMessage<string>('emoji', (client, emoji) => {
@@ -350,10 +590,32 @@ export class TownRoom extends Room<TownState> {
     player.x = (Math.random() - 0.5) * 4;
     player.z = 4 + (Math.random() - 0.5) * 2;
     this.state.players.set(client.sessionId, player);
+
+    this.identify(client, options?.deviceToken);
+  }
+
+  /** Finds out which account a connection belongs to (guests simply have none). */
+  private identify(client: Client, rawToken: unknown): void {
+    const directory = TownRoom.directory;
+    const token = typeof rawToken === 'string' ? rawToken.slice(0, 256) : '';
+    if (!directory || !token) return;
+    void directory
+      .resolveUserId(token)
+      .then((userId) => {
+        if (userId && this.state.players.has(client.sessionId)) {
+          this.userIds.set(client.sessionId, userId);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('town identity lookup failed:', error);
+      });
   }
 
   onLeave(client: Client): void {
     this.state.players.delete(client.sessionId);
+    this.userIds.delete(client.sessionId);
+    if (rpsLeave(this.rps, client.sessionId)) this.settleRpsAfterLeave();
+    if (ladderForget(this.ladder, client.sessionId)) this.pushLadder();
     for (const key of Array.from(this.burstCounters.keys())) {
       if (key.endsWith(`:${client.sessionId}`)) this.burstCounters.delete(key);
     }
