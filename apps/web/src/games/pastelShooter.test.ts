@@ -80,4 +80,39 @@ describe('pastelShooter engine', () => {
     expect(state.hp).toBe(0);
     expect(state.gameOver).toBe(true);
   });
+
+  it('damages player when enemies escape defense line or enemy bullets hit', () => {
+    const state = createInitialShooterState();
+    state.hp = 2;
+    state.enemies.push({
+      id: 4,
+      x: 50,
+      y: 600,
+      vx: 0,
+      vy: 100,
+      radius: 17,
+      hp: 1,
+      maxHp: 1,
+      kind: 'slime',
+      label: '야식',
+      points: 110
+    });
+
+    const escapeEv = stepShooterState(state, { dt: 0.016, moveX: 0, moveY: 0, firing: false });
+    expect(escapeEv.playerDamaged).toBe(true);
+    expect(state.hp).toBe(1);
+
+    state.invincibleTimer = 0;
+    state.enemyBullets.push({
+      x: state.playerX,
+      y: state.playerY,
+      vx: 0,
+      vy: 100,
+      color: '#F43F5E'
+    });
+    const bulletEv = stepShooterState(state, { dt: 0.016, moveX: 0, moveY: 0, firing: false });
+    expect(bulletEv.playerDamaged).toBe(true);
+    expect(state.hp).toBe(0);
+    expect(state.gameOver).toBe(true);
+  });
 });

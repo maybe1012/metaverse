@@ -12,6 +12,14 @@ export interface Bullet {
   color: string;
 }
 
+export interface EnemyBullet {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+}
+
 export interface Enemy {
   id: number;
   x: number;
@@ -24,6 +32,7 @@ export interface Enemy {
   kind: EnemyKind;
   label: string;
   points: number;
+  fireTimer?: number;
 }
 
 export interface PowerUp {
@@ -62,6 +71,7 @@ export interface ShooterState {
   nextEnemyId: number;
   gameOver: boolean;
   bullets: Bullet[];
+  enemyBullets: EnemyBullet[];
   enemies: Enemy[];
   powerUps: PowerUp[];
   particles: Particle[];
@@ -85,7 +95,8 @@ export interface StepEvents {
   playerDamaged: boolean;
 }
 
-const STRESS_LABELS = ['버그', '야근', '피로', '마감', '에러', '과제'];
+const LIFESTYLE_TEMPTATIONS = ['야식', '늦잠', '지각', '충동구매', '칼로리', '월요병'];
+const BOSS_TITLES = ['👑 야식 대왕', '👑 월요병 킹', '👑 지름신 여왕'];
 
 export function computeHitScore(basePoints: number, combo: number, isFever: boolean): number {
   const comboMultiplier = 1 + Math.min(2, Math.floor(combo / 3) * 0.25);
@@ -108,12 +119,13 @@ export function createInitialShooterState(): ShooterState {
     feverTimer: 0,
     multiShotTimer: 0,
     fireCooldown: 0,
-    spawnTimer: 0.4,
+    spawnTimer: 0.35,
     invincibleTimer: 0,
     shakeTimer: 0,
     nextEnemyId: 1,
     gameOver: false,
     bullets: [],
+    enemyBullets: [],
     enemies: [],
     powerUps: [],
     particles: []
@@ -123,13 +135,13 @@ export function createInitialShooterState(): ShooterState {
 function spawnEnemyForWave(state: ShooterState): Enemy {
   const id = state.nextEnemyId++;
   const roll = (id * 37) % 10;
-  const kind: EnemyKind = id % 12 === 0 ? 'boss' : roll >= 6 ? 'cloud' : 'slime';
-  const radius = kind === 'boss' ? 28 : kind === 'cloud' ? 20 : 17;
-  const baseHp = kind === 'boss' ? 6 + state.wave : kind === 'cloud' ? 2 : 1;
-  const x = 32 + ((id * 97) % (GAME_WIDTH - 64));
-  const speedBoost = Math.min(95, state.wave * 8);
-  const vy = (kind === 'boss' ? 48 : kind === 'cloud' ? 76 : 96) + speedBoost;
-  const vx = kind === 'cloud' ? (id % 2 === 0 ? 36 : -36) : 0;
+  const kind: EnemyKind = id % 10 === 0 ? 'boss' : roll >= 5 ? 'cloud' : 'slime';
+  const radius = kind === 'boss' ? 30 : kind === 'cloud' ? 21 : 18;
+  const baseHp = kind === 'boss' ? 7 + state.wave * 2 : kind === 'cloud' ? 2 : 1;
+  const x = 36 + ((id * 97) % (GAME_WIDTH - 72));
+  const speedBoost = Math.min(115, state.wave * 11);
+  const vy = (kind === 'boss' ? 42 : kind === 'cloud' ? 72 : 95) + speedBoost;
+  const vx = kind === 'cloud' ? (id % 2 === 0 ? 48 : -48) : kind === 'boss' ? 32 : 0;
 
   return {
     id,
@@ -141,8 +153,12 @@ function spawnEnemyForWave(state: ShooterState): Enemy {
     hp: baseHp,
     maxHp: baseHp,
     kind,
-    label: kind === 'boss' ? '대형 마감' : STRESS_LABELS[id % STRESS_LABELS.length] ?? '스트레스',
-    points: kind === 'boss' ? 350 : kind === 'cloud' ? 140 : 100
+    label:
+      kind === 'boss'
+        ? BOSS_TITLES[state.wave % BOSS_TITLES.length]!
+        : LIFESTYLE_TEMPTATIONS[id % LIFESTYLE_TEMPTATIONS.length]!,
+    points: kind === 'boss' ? 450 : kind === 'cloud' ? 160 : 110,
+    fireTimer: kind === 'boss' ? 1.15 : kind === 'cloud' ? 1.65 : 99
   };
 }
 
@@ -270,14 +286,43 @@ export function stepShooterState(state: ShooterState, input: StepInput): StepEve
         });
       }
 
-      // Drop power-up occasionally
-      if (enemy.id % 5 === 0) {
-        const kinds: PowerUpKind[] = ['multishot', 'fever', 'heal'];
+      // Enemies shoot projectiles to create genuine dodging tension
+      if (enemy.fireTimer !== undefined && enemy.y > 24 && enemy.y < GAME_HEIGHT - 120) {
+        enemy.fireTimer -= dt;
+        if (enemy.fireTimer <= 0) {
+          if (enemy.kind === 'boss') {
+            enemy.fireTimer = Math.max(0.95, 1.5 - state.wave * 0.08);
+            state.enemyBullets.push(
+              { x: enemy.x, y: enemy.y + enemy.radius, vx: -65, vy: 215, color: '#A855F7' },
+              { x: enemy.x, y: enemy.y + enemy.radius, vx: 0, vy: 235, color: '#FB7185' },
+              { x: enemy.x, y: enemy.y + enemy.radius, vx: 65, vy: 215, color: '#A855F7' }
+            );
+          } else if (enemy.kind === 'cloud') {
+            enemy.fireTimer = 2.0;
+            const dx = state.playerX - enemy.x;
+            const dy = Math.max(40, state.playerY - enemy.y);
+            const norm = Math.hypot(dx, dy);
+            state.enemyBullets.push({
+              x: enemy.x,
+              y: enemy.y + enemy.radius,
+              vx: (dx / norm) * 185,
+              vy: (dy / norm) * 185,
+              color: '#F43F5E'
+            });
+          }
+        }
+      }
+
+      // Drop rare power-up (heal only at reduced drop frequency so runs maintain real stakes)
+      if (enemy.id % 6 === 0) {
+        const dropRoll = (enemy.id / 6) % 4;
+        const kind: PowerUpKind =
+          dropRoll === 0 && state.hp < state.maxHp ? 'heal' : dropRoll === 2 ? 'fever' : 'multishot';
         state.powerUps.push({
           x: enemy.x,
           y: enemy.y,
-          vy: 110,
-          kind: kinds[enemy.id % kinds.length] ?? 'multishot'
+          vy: 120,
+          kind
         });
       }
       continue;
@@ -286,11 +331,11 @@ export function stepShooterState(state: ShooterState, input: StepInput): StepEve
     // Player collision
     if (
       state.invincibleTimer <= 0 &&
-      Math.hypot(enemy.x - state.playerX, enemy.y - state.playerY) <= enemy.radius + 14
+      Math.hypot(enemy.x - state.playerX, enemy.y - state.playerY) <= enemy.radius + 12
     ) {
       state.hp = Math.max(0, state.hp - 1);
       state.combo = 0;
-      state.invincibleTimer = 1.1;
+      state.invincibleTimer = 1.05;
       state.shakeTimer = 0.28;
       events.playerDamaged = true;
       if (state.hp <= 0) {
@@ -299,13 +344,48 @@ export function stepShooterState(state: ShooterState, input: StepInput): StepEve
       continue;
     }
 
-    if (enemy.y < GAME_HEIGHT + enemy.radius + 10) {
+    if (enemy.y < GAME_HEIGHT + enemy.radius + 8) {
       survivingEnemies.push(enemy);
     } else {
+      // Missing an enemy breaks defense: Lose 1 HP + combo!
       state.combo = 0;
+      if (state.invincibleTimer <= 0) {
+        state.hp = Math.max(0, state.hp - 1);
+        state.invincibleTimer = 0.7;
+        state.shakeTimer = 0.22;
+        events.playerDamaged = true;
+        if (state.hp <= 0) {
+          state.gameOver = true;
+        }
+      }
     }
   }
   state.enemies = survivingEnemies;
+
+  // Update enemy bullets & fair dodge hitbox (11px)
+  const nextEnemyBullets: EnemyBullet[] = [];
+  for (const eb of state.enemyBullets) {
+    eb.x += eb.vx * dt;
+    eb.y += eb.vy * dt;
+    if (
+      state.invincibleTimer <= 0 &&
+      Math.hypot(eb.x - state.playerX, eb.y - state.playerY) <= 11
+    ) {
+      state.hp = Math.max(0, state.hp - 1);
+      state.combo = 0;
+      state.invincibleTimer = 1.05;
+      state.shakeTimer = 0.28;
+      events.playerDamaged = true;
+      if (state.hp <= 0) {
+        state.gameOver = true;
+      }
+      continue;
+    }
+    if (eb.y < GAME_HEIGHT + 20 && eb.x > -20 && eb.x < GAME_WIDTH + 20) {
+      nextEnemyBullets.push(eb);
+    }
+  }
+  state.enemyBullets = nextEnemyBullets;
 
   // Update power-ups
   const nextPowerUps: PowerUp[] = [];

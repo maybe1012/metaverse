@@ -59,7 +59,7 @@ export function App() {
   const [activityModalTab, setActivityModalTab] = useState<ActivityTab | null>(null);
   const [isPlayMenuOpen, setIsPlayMenuOpen] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>('follow');
-  const [selectedArcadeGame, setSelectedArcadeGame] = useState<ArcadeGameId>('shooter');
+  const [selectedArcadeGame, setSelectedArcadeGame] = useState<ArcadeGameId>('merge');
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [quickChat, setQuickChat] = useState('');
   const [copiedToast, setCopiedToast] = useState(false);

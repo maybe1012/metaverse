@@ -396,3 +396,23 @@
 ### 2. 검증 결과
 - **Playwright 실화면 QA**: `study_open_air.png`, `arcade_trio.png`, `arcade_mole_modal.png`, `arcade_bubble_modal.png` 직접 검사 및 탭 전환 시 그리드 DOM 키 분리 보완 완료
 - **`npm run verify`**: `typecheck` + `lint` (0 warnings/errors) + `test` (웹 **20 tests** + 서버 **21 tests** = **총 41 tests PASS**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-09 10:09] 오락실 3종 게임 리뉴얼: 2030 여성 취향 감성 · 승부욕(사망 리스크·등급 티어) 강화
+
+### 1. 피드백 반영 및 리뉴얼
+1. **개발자 용어 전면 삭제 → 공감되는 달콤·라이프스타일 테마**
+   - `버그·야근·마감·에러` 대신 `야식·늦잠·지각·충동구매·칼로리·월요병`, 디저트(`체리 → 딸기 → 탕후루 → 마카롱 → 도넛 → 크로플 → 케이크 → 홀케이크 → 로얄 티아라👑`), 보석/딸기 시간보너스로 전면 교체했습니다.
+2. **신규 1호기: `🍓 스위트 머지` ([sweetMerge.ts](file:///d:/Dev/metaverse/apps/web/src/games/sweetMerge.ts))**
+   - 2D 원형 충돌·반발·연쇄 콤보 물리 엔진으로 같은 디저트를 합쳐 `로얄 티아라(👑)`를 만드는 퍼즐이며, 상단 위험선을 `2.2초` 넘치면 즉시 게임 오버가 됩니다.
+3. **2호기 리뉴얼: `💖 매직 하트 슈팅` ([pastelShooter.ts](file:///d:/Dev/metaverse/apps/web/src/games/pastelShooter.ts))**
+   - 적이 실제로 파스텔 탄막(`enemyBullets`)을 발사하고, 적을 놓쳐 하단 방어선을 돌파당해도 하트가 깎이도록 해 실제 사망·회피 긴장감을 구현했습니다.
+4. **3호기 & 승부욕 티어 시스템 ([stressGames.ts](file:///d:/Dev/metaverse/apps/web/src/games/stressGames.ts), [ArcadeModal.tsx](file:///d:/Dev/metaverse/apps/web/src/components/hud/ArcadeModal.tsx))**
+   - `🎀 럭키 팡팡!`: `+1.5초🍓`, `다이아💎`, 빈칸 실수 콤보 초기화(-0.4초), `💣폭탄` 3회 터치 시 즉시 게임 오버.
+   - 5단계 등급 티어(`🌱 브론즈 베베 → 🎀 실버 리본 → 💖 골드 스위트 → 💎 다이아 프린세스 → 👑 로얄 멜로우 퀸`) 및 1위 역전까지 남은 점수 표시로 재도전 욕구를 자극합니다.
+
+### 2. 검증 결과
+- **Playwright 실화면 QA**: `arcade_trio_v2.png`, `arcade_merge_modal.png`, `arcade_shooter_modal.png` 정상 렌더링 확인
+- **`npm run verify`**: `typecheck` + `lint` + `test` (웹 **22 tests** + 서버 **21 tests** = **총 43 tests PASS**) + `build` 100% 통과
