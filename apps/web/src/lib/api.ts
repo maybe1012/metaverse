@@ -1,7 +1,26 @@
 import type { AvatarProfile, BackGearType } from '../components/three/PastelAvatar';
 
-export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
-export const WS_URL = import.meta.env.VITE_WS_URL ?? 'ws://localhost:3001';
+function resolveDefaultApiUrl(): string {
+  const configured = import.meta.env.VITE_API_URL?.trim();
+  if (configured) return configured;
+  if (import.meta.env.PROD && typeof window !== 'undefined') {
+    return window.location.origin;
+  }
+  return 'http://localhost:3001';
+}
+
+function resolveDefaultWsUrl(): string {
+  const configured = import.meta.env.VITE_WS_URL?.trim();
+  if (configured) return configured;
+  if (import.meta.env.PROD && typeof window !== 'undefined') {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${window.location.host}`;
+  }
+  return 'ws://localhost:3001';
+}
+
+export const API_URL = resolveDefaultApiUrl();
+export const WS_URL = resolveDefaultWsUrl();
 
 const USER_ID_KEY = 'mellowtown:userId';
 const PROFILE_KEY = 'mellowtown:profile';

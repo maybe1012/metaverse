@@ -445,3 +445,19 @@
 ### 2. 검증 결과
 - **Playwright 실화면 QA (`plaza_garden_terraces.png`)**: `O/X` 라벨 제거·비스트로 테라스 라운지·원거리 전투기 비행 장면 모두 정상 렌더링 확인
 - **`npm run verify`**: `typecheck` + `lint` (0 warnings/errors) + `test` (웹 **22 tests** + 서버 **21 tests** = **총 43 tests PASS**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-09 11:22] 새 Windows PC 단독 서버 이전 준비 (단일 포트 `npm run start` 통합 모드)
+
+### 1. 변경 내용
+- **통합 정적 서빙 + API + Colyseus 단일 포트 (`[app.ts](file:///d:/Dev/metaverse/apps/server/src/app.ts)`, `package.json`)**:
+  - `npm run build` 후 `npm run start` 실행 시 Express(`3001` 포트)가 `apps/web/dist` 정적 파일과 SPA 폴백(`/api`, `/health`, `/matchmake` 제외)까지 함께 서빙해 `cloudflared` 터널 1개만 연결해도 전체 서비스가 동작합니다.
+  - `CLIENT_ORIGIN`을 쉼표 구분 다중 오리진으로 허용하도록 개선했습니다.
+- **프론트엔드 동일 도메인 자동 연결 (`[api.ts](file:///d:/Dev/metaverse/apps/web/src/lib/api.ts)`)**:
+  - 프로덕션 빌드에서 `VITE_API_URL`/`VITE_WS_URL`이 비어 있으면 현재 접속한 호스트(`window.location.origin`, `wss://...`)로 자동 연결됩니다.
+- **예시 환경설정 보강 (`.env.example`)**: Windows 설치형 PostgreSQL 16 (`5432`) 및 단독 PC 서버용 설정 예시를 추가했습니다.
+
+### 2. 검증 결과
+- **`npm run verify`**: `typecheck` + `lint` (0 warnings/errors) + `test` (웹 **22 tests** + 서버 **22 tests** = **총 44 tests PASS**, 정적 서빙 단위 테스트 추가) + `build` 100% 통과

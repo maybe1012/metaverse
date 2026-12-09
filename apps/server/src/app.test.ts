@@ -34,4 +34,33 @@ describe('GET /health', () => {
     expect(body.db).toBe(true);
     expect(body.redis).toBe(true);
   });
+
+  it('serves built web static files when webDistDir is provided without blocking /api', async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'mellowtown-web-'));
+    writeFileSync(join(dir, 'index.html'), '<html><body>MellowTown Live</body></html>');
+
+    const staticApp = createExpressApp({
+      webDistDir: dir,
+      checkHealth: async () => ({ db: true, redis: false })
+    });
+    const staticServer = http.createServer(staticApp);
+    await new Promise<void>((resolve) => {
+      staticServer.listen(0, '127.0.0.1', () => resolve());
+    });
+    try {
+      const addr = staticServer.address() as { port: number };
+      const htmlRes = await fetch(`http://127.0.0.1:${addr.port}/`);
+      expect(htmlRes.status).toBe(200);
+      expect(await htmlRes.text()).toContain('MellowTown Live');
+
+      const apiRes = await fetch(`http://127.0.0.1:${addr.port}/api/unknown`);
+      expect(apiRes.status).toBe(404);
+    } finally {
+      await new Promise<void>((resolve) => staticServer.close(() => resolve()));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

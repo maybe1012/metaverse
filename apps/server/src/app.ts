@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import { createProfileRouter } from './routes/profile.js';
@@ -8,6 +11,7 @@ import { createKaraokeRouter, type KaraokeRepository } from './routes/karaoke.js
 
 export interface AppDependencies {
   clientOrigin?: string;
+  webDistDir?: string;
   studyRepo?: StudyRepository;
   arcadeRepo?: ArcadeRepository;
   movieRepo?: MovieRepository;
@@ -15,11 +19,45 @@ export interface AppDependencies {
   checkHealth?: () => Promise<{ db: boolean; redis: boolean }>;
 }
 
+function resolveDefaultWebDistDir(): string | null {
+  if (process.env.NODE_ENV === 'test' || process.env.SERVE_WEB_DIST === 'false') {
+    return null;
+  }
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    resolve(here, '../../web/dist'),
+    resolve(process.cwd(), '../web/dist'),
+    resolve(process.cwd(), 'apps/web/dist')
+  ];
+  for (const dir of candidates) {
+    if (existsSync(resolve(dir, 'index.html'))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
 export function createExpressApp(deps: AppDependencies = {}) {
   const app = express();
-  const origin = deps.clientOrigin ?? process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
+  const rawOrigin =
+    deps.clientOrigin ?? process.env.CLIENT_ORIGIN ?? 'http://localhost:5173,http://localhost:3001';
+  const allowedOrigins = rawOrigin
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
 
-  app.use(cors({ origin, credentials: true }));
+  app.use(
+    cors({
+      origin: (requestOrigin, callback) => {
+        if (!requestOrigin || allowedOrigins.includes('*') || allowedOrigins.includes(requestOrigin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+      credentials: true
+    })
+  );
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/health', async (_req, res) => {
@@ -38,6 +76,23 @@ export function createExpressApp(deps: AppDependencies = {}) {
   app.use(createArcadeRouter(deps.arcadeRepo));
   app.use(createMoviesRouter(deps.movieRepo));
   app.use(createKaraokeRouter(deps.karaokeRepo));
+
+  const webDistDir = deps.webDistDir ?? resolveDefaultWebDistDir();
+  if (webDistDir && existsSync(resolve(webDistDir, 'index.html'))) {
+    app.use(express.static(webDistDir));
+    app.use((req, res, next) => {
+      if (
+        req.method !== 'GET' ||
+        req.path.startsWith('/api') ||
+        req.path === '/health' ||
+        req.path.startsWith('/matchmake')
+      ) {
+        next();
+        return;
+      }
+      res.sendFile(resolve(webDistDir, 'index.html'));
+    });
+  }
 
   return app;
 }
