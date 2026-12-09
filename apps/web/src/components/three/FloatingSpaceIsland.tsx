@@ -101,7 +101,7 @@ function ClonedProp({
   url: string;
   position: [number, number, number];
   rotation?: [number, number, number];
-  scale?: number;
+  scale?: number | [number, number, number];
 }) {
   const { scene } = useGLTF(url);
   const cloned = useMemo(() => {
@@ -784,45 +784,75 @@ export function FloatingSpaceIsland({
         )}
       </group>
 
-      {/* Interactive OX Holo-Pads */}
-      {(['O', 'X'] as const).map((choice) => {
-        const px = choice === 'O' ? -2.35 : 2.35;
-        const color = choice === 'O' ? '#34D399' : '#FB7185';
-        return (
+      {/* South Courtyard Garden Lounge Terraces (Polyhaven 1K Bistro Seating & Botanical Planters) */}
+      <Suspense fallback={null}>
+        {([-1, 1] as const).map((side) => (
           <group
-            key={choice}
-            position={[px, 0.03, 5.55]}
-            onClick={(e) => {
-              e.stopPropagation();
-              onOxPadSelect?.(choice);
-            }}
+            key={side}
+            position={[side * 2.55, 0, 5.45]}
+            rotation={[0, side * -Math.PI * 0.16, 0]}
           >
-            <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.82, 1.04, 24]} />
-              <meshStandardMaterial
-                color={color}
-                emissive={color}
-                emissiveIntensity={oxQuestion ? 1.65 : 0.75}
-              />
-            </mesh>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 0]}>
-              <circleGeometry args={[0.81, 24]} />
-              <meshStandardMaterial color="#0F172A" transparent opacity={0.55} />
-            </mesh>
-            {!hideLabels && (
-              <Html position={[0, 0.35, 0]} center zIndexRange={[4, 0]}>
-                <button
-                  type="button"
-                  onClick={() => onOxPadSelect?.(choice)}
-                  className="cursor-pointer whitespace-nowrap rounded-full border border-white/25 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm"
-                >
-                  {choice === 'O' ? '⭕ O' : '❌ X'}
-                </button>
-              </Html>
-            )}
+            <ClonedProp
+              url="/assets/models/coffee_table_round/coffee_table_round_01_1k.gltf"
+              position={[0, 0.02, 0]}
+              scale={[0.72, 1.38, 0.72]}
+            />
+            <ClonedProp
+              url="/assets/models/lantern/Lantern_01_1k.gltf"
+              position={[0, 0.7, 0]}
+              scale={0.75}
+            />
+            <ClonedProp
+              url="/assets/models/armchair/ArmChair_01_1k.gltf"
+              position={[side * 0.92, 0.02, 0.12]}
+              rotation={[0, side * -Math.PI * 0.52, 0]}
+              scale={0.82}
+            />
+            <ClonedProp
+              url="/assets/models/potted_plant/potted_plant_02_1k.gltf"
+              position={[side * -0.95, 0.06, -0.35]}
+              scale={0.78}
+            />
           </group>
-        );
-      })}
+        ))}
+      </Suspense>
+
+      {/* Interactive OX Holo-Pads (only appear cleanly when an OX quiz is actively running) */}
+      {Boolean(oxQuestion) &&
+        (['O', 'X'] as const).map((choice) => {
+          const px = choice === 'O' ? -1.45 : 1.45;
+          const color = choice === 'O' ? '#34D399' : '#FB7185';
+          return (
+            <group
+              key={choice}
+              position={[px, 0.03, 5.65]}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOxPadSelect?.(choice);
+              }}
+            >
+              <mesh rotation={[-Math.PI / 2, 0, 0]}>
+                <ringGeometry args={[0.68, 0.88, 24]} />
+                <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.65} />
+              </mesh>
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 0]}>
+                <circleGeometry args={[0.67, 24]} />
+                <meshStandardMaterial color="#0F172A" transparent opacity={0.55} />
+              </mesh>
+              {!hideLabels && (
+                <Html position={[0, 0.32, 0]} center zIndexRange={[4, 0]}>
+                  <button
+                    type="button"
+                    onClick={() => onOxPadSelect?.(choice)}
+                    className="cursor-pointer whitespace-nowrap rounded-full border border-white/25 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm"
+                  >
+                    {choice === 'O' ? '⭕ O' : '❌ X'}
+                  </button>
+                </Html>
+              )}
+            </group>
+          );
+        })}
 
       {/* Pressurized Hydroponic Bio-Domes */}
       {bioDomePositions.map((pos, idx) => (

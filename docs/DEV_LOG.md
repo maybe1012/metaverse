@@ -432,3 +432,16 @@
 ### 2. 검증 결과
 - **Playwright 실화면 QA (`plaza_overview_ships.png`)**: 위성 없는 깔끔한 우주 전경 및 원거리 `PrivateStarCoupeModel` 비행 확인 후 고도 미세 보정
 - **`npm run verify`**: `typecheck` + `lint` (0 warnings/errors) + `test` (웹 **22 tests** + 서버 **21 tests** = **총 43 tests PASS**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-09 10:31] 광장 바닥 O/X 원판 정리 → 남측 비스트로 테라스 라운지 가든 조성
+
+### 1. 사용자 피드백 반영 ([FloatingSpaceIsland.tsx](file:///d:/Dev/metaverse/apps/web/src/components/three/FloatingSpaceIsland.tsx))
+- **평상시 O/X 바닥 원판·텍스트 숨김**: 어수선하던 `⭕ O` / `❌ X` 상시 표시를 없애고, **`OX 퀴즈`가 실제로 시작될 때(`Boolean(oxQuestion)`)만** 중앙 통로에 동적으로 나타나도록 정리했습니다.
+- **실사 1K 테라스 비스트로 라운지 배치**: 기존 O/X 원판 자리에 Polyhaven 1K `coffee_table_round_01`, `Lantern_01`, `ArmChair_01`, `potted_plant_02`를 좌·우 대칭으로 배치해 광장 앞쪽 공간의 시각적 완성도를 높였습니다.
+
+### 2. 검증 결과
+- **Playwright 실화면 QA (`plaza_garden_terraces.png`)**: `O/X` 라벨 제거·비스트로 테라스 라운지·원거리 전투기 비행 장면 모두 정상 렌더링 확인
+- **`npm run verify`**: `typecheck` + `lint` (0 warnings/errors) + `test` (웹 **22 tests** + 서버 **21 tests** = **총 43 tests PASS**) + `build` 100% 통과
