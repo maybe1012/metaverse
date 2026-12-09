@@ -33,6 +33,10 @@ describe('GET /health', () => {
     expect(body.ok).toBe(true);
     expect(body.db).toBe(true);
     expect(body.redis).toBe(true);
+
+    const pingRes = await fetch(`${baseUrl}/ping.css`);
+    expect(pingRes.status).toBe(200);
+    expect(pingRes.headers.get('content-type')).toContain('text/css');
   });
 
   it('serves built web static files when webDistDir is provided without blocking /api', async () => {

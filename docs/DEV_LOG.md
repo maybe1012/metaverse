@@ -461,3 +461,17 @@
 
 ### 2. 검증 결과
 - **`npm run verify`**: `typecheck` + `lint` (0 warnings/errors) + `test` (웹 **22 tests** + 서버 **22 tests** = **총 44 tests PASS**, 정적 서빙 단위 테스트 추가) + `build` 100% 통과
+
+
+---
+
+## [2026-12-09 11:50] Cafe24 중계(`index.html`+`url.txt`) 호환 & `trycloudflare` 동적 주소 대응
+
+### 1. 변경 내용
+- **`.gitignore`**: 새 서버 PC에서 `D:\metaverse\tools\cloudflared.exe`를 복사해 두어도 Git에 추적되지 않도록 `tools/`와 `*.exe`를 추가했습니다.
+- **`[app.ts](file:///d:/Dev/metaverse/apps/server/src/app.ts)`**:
+  - `GET /ping.css` (`text/css`, `Cache-Control: no-store`)를 추가해 Cafe24 중계 페이지가 서버 생존 여부를 먼저 체크할 수 있게 했습니다.
+  - `x-forwarded-host`/`host`와 일치하는 동일 호스트 Origin(`trycloudflare.com` 등 동적 터널 주소 변경 시에도 동일)의 API/WebSocket 요청을 자동 허용하도록 CORS를 보강했습니다.
+
+### 2. 검증 결과
+- **`npm run verify`**: `typecheck` + `lint` + `test` (**44 tests PASS**) + `build` 100% 통과

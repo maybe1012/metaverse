@@ -46,19 +46,34 @@ export function createExpressApp(deps: AppDependencies = {}) {
     .map((o) => o.trim())
     .filter(Boolean);
 
-  app.use(
+  app.use((req, res, next) => {
     cors({
       origin: (requestOrigin, callback) => {
-        if (!requestOrigin || allowedOrigins.includes('*') || allowedOrigins.includes(requestOrigin)) {
+        const forwardedHost = req.get('x-forwarded-host') ?? req.get('host') ?? '';
+        const isSameHost =
+          Boolean(requestOrigin) &&
+          Boolean(forwardedHost) &&
+          (requestOrigin === `https://${forwardedHost}` || requestOrigin === `http://${forwardedHost}`);
+
+        if (
+          !requestOrigin ||
+          isSameHost ||
+          allowedOrigins.includes('*') ||
+          allowedOrigins.includes(requestOrigin)
+        ) {
           callback(null, true);
           return;
         }
         callback(null, false);
       },
       credentials: true
-    })
-  );
+    })(req, res, next);
+  });
   app.use(express.json({ limit: '1mb' }));
+
+  app.get('/ping.css', (_req, res) => {
+    res.type('text/css').set('Cache-Control', 'no-store').send('/* MellowTown Live */');
+  });
 
   app.get('/health', async (_req, res) => {
     const status = deps.checkHealth ? await deps.checkHealth() : { db: true, redis: false };
