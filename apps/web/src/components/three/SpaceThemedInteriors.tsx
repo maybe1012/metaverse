@@ -10,6 +10,8 @@ import { usePbrTextureSet } from './usePbrMaterialProps';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
 import type { IndoorBounds } from '../../world/movementMath';
 
+import { ARCADE_GAMES, type ArcadeGameId } from '../../games/stressGames';
+
 export interface ThemedInteriorProps {
   profile: AvatarProfile;
   selfId: string;
@@ -21,7 +23,7 @@ export interface ThemedInteriorProps {
   joystickRef: React.MutableRefObject<{ x: number; y: number }>;
   keysPressed: React.MutableRefObject<Set<string>>;
   hideLabels?: boolean;
-  onOpenFeatureModal: () => void;
+  onOpenFeatureModal: (arcadeGame?: ArcadeGameId) => void;
 }
 
 const INTERIOR_MODELS = {
@@ -61,16 +63,6 @@ const PATRON_PRESETS: Record<string, DistinctPatronPersona> = {
     skinColor: '#F3D0BC',
     shoeColor: '#E2E8F0',
     heightScale: 1.03
-  },
-  arcadeA: {
-    name: '태오',
-    preset: 'bun-headphones',
-    topColor: '#38BDF8',
-    bottomColor: '#1E293B',
-    hairColor: '#4A372F',
-    skinColor: '#F7D8C6',
-    shoeColor: '#F8FAFC',
-    heightScale: 0.99
   },
   cafeA: {
     name: '채린',
@@ -335,7 +327,7 @@ export function CinemaInterior({
           <Html position={[0, -1.75, 0.25]} center zIndexRange={[5, 0]}>
             <button
               type="button"
-              onClick={onOpenFeatureModal}
+              onClick={() => onOpenFeatureModal()}
               className="cursor-pointer whitespace-nowrap rounded-full border border-rose-200/50 bg-slate-950/75 px-4 py-1.5 text-xs font-bold text-rose-100 shadow-lg backdrop-blur-md hover:bg-rose-500/80"
             >
               🎬 클릭하여 영화 탐색 · 추천 열기
@@ -485,7 +477,12 @@ export function ArcadeInterior({
 }: ThemedInteriorProps) {
   const haloRef = useRef<Group>(null);
   const friendsInArcade = remotePlayers.filter(
-    (p) => p.statusBadge.includes('슈팅') || p.statusBadge.includes('게임')
+    (p) =>
+      p.statusBadge.includes('슈팅') ||
+      p.statusBadge.includes('게임') ||
+      p.statusBadge.includes('두더지') ||
+      p.statusBadge.includes('버블') ||
+      p.statusBadge.includes('오락실')
   );
   const [walkTarget, setWalkTarget] = useState<IndoorTarget | null>(null);
   const seqRef = useRef(0);
@@ -527,57 +524,66 @@ export function ArcadeInterior({
         </mesh>
       ))}
 
-      {/* Back Feature Dual Arcade Station + Gaming Stools */}
-      <group
-        position={[0, 0, -3.5]}
-        onClick={(e) => {
-          e.stopPropagation();
-          onOpenFeatureModal();
-        }}
-      >
-        {[-1.2, 0, 1.2].map((ax, idx) => (
-          <group key={idx} position={[ax, 1.05, 0]}>
-            <RoundedBox args={[0.92, 2.1, 0.82]} radius={0.05} castShadow>
-              <meshStandardMaterial color="#1E1B4B" metalness={0.65} roughness={0.28} />
-            </RoundedBox>
-            <mesh position={[0, 0.32, 0.42]}>
-              <planeGeometry args={[0.68, 0.54]} />
-              <meshStandardMaterial
-                color="#E0F2FE"
-                emissive={screenPalette[idx % screenPalette.length]!}
-                emissiveIntensity={1.65}
-              />
-            </mesh>
-            {/* Arcade Joystick & Buttons Deck */}
-            <RoundedBox position={[0, -0.05, 0.44]} rotation={[-0.2, 0, 0]} args={[0.8, 0.1, 0.28]} radius={0.02}>
-              <meshStandardMaterial color="#0F172A" metalness={0.7} roughness={0.25} />
-            </RoundedBox>
-            <mesh position={[-0.18, 0.04, 0.48]}>
-              <sphereGeometry args={[0.03, 10, 10]} />
-              <meshStandardMaterial color="#FB7185" emissive="#F43F5E" emissiveIntensity={0.9} />
-            </mesh>
-            <mesh position={[0, 0.9, 0.42]}>
-              <boxGeometry args={[0.76, 0.2, 0.06]} />
-              <meshStandardMaterial color="#F472B6" emissive="#EC4899" emissiveIntensity={1.8} />
-            </mesh>
-          </group>
-        ))}
-        {!hideLabels && (
-          <Html position={[0, 2.55, 0.5]} center zIndexRange={[5, 0]}>
-            <button
-              type="button"
-              onClick={onOpenFeatureModal}
-              className="cursor-pointer whitespace-nowrap rounded-full border border-sky-300/60 bg-slate-950/85 px-4 py-1.5 text-xs font-bold text-sky-200 shadow-lg backdrop-blur-md hover:bg-sky-500/80"
+      {/* Back Feature Trio Arcade Station (1 machine per stress-relief game, no occupying NPCs) */}
+      <group position={[0, 0, -3.5]}>
+        {ARCADE_GAMES.map((game, idx) => {
+          const ax = (idx - 1) * 1.25;
+          return (
+            <group
+              key={game.id}
+              position={[ax, 1.05, 0]}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenFeatureModal(game.id);
+              }}
             >
-              🕹️ 파스텔 슈팅 게임 & 랭킹 열기
-            </button>
-          </Html>
-        )}
+              <RoundedBox args={[0.92, 2.1, 0.82]} radius={0.05} castShadow>
+                <meshStandardMaterial color="#1E1B4B" metalness={0.65} roughness={0.28} />
+              </RoundedBox>
+              <mesh position={[0, 0.32, 0.42]}>
+                <planeGeometry args={[0.68, 0.54]} />
+                <meshStandardMaterial
+                  color="#E0F2FE"
+                  emissive={game.accent}
+                  emissiveIntensity={1.65}
+                />
+              </mesh>
+              {/* Arcade Joystick & Buttons Deck */}
+              <RoundedBox
+                position={[0, -0.05, 0.44]}
+                rotation={[-0.2, 0, 0]}
+                args={[0.8, 0.1, 0.28]}
+                radius={0.02}
+              >
+                <meshStandardMaterial color="#0F172A" metalness={0.7} roughness={0.25} />
+              </RoundedBox>
+              <mesh position={[-0.18, 0.04, 0.48]}>
+                <sphereGeometry args={[0.03, 10, 10]} />
+                <meshStandardMaterial color="#FB7185" emissive="#F43F5E" emissiveIntensity={0.9} />
+              </mesh>
+              <mesh position={[0, 0.9, 0.42]}>
+                <boxGeometry args={[0.78, 0.22, 0.06]} />
+                <meshStandardMaterial color={game.accent} emissive={game.accent} emissiveIntensity={1.7} />
+              </mesh>
+              {!hideLabels && (
+                <Html position={[0, 1.38, 0.22]} center zIndexRange={[5, 0]}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenFeatureModal(game.id)}
+                    className="cursor-pointer whitespace-nowrap rounded-full border border-white/35 bg-slate-950/90 px-3 py-1 text-[11px] font-bold text-white shadow-lg backdrop-blur-md transition hover:scale-105"
+                  >
+                    {game.emoji} {game.shortName}
+                  </button>
+                </Html>
+              )}
+            </group>
+          );
+        })}
       </group>
 
-      {/* Polyhaven Stools, Rest Sofa & Hanging Lamps */}
+      {/* Polyhaven Stools, Rest Sofa & Hanging Lamps (all 3 stools free unless real players sit) */}
       <Suspense fallback={null}>
-        {[-1.2, 0, 1.2].map((sx) => (
+        {[-1.25, 0, 1.25].map((sx) => (
           <group
             key={sx}
             onClick={(e) => {
@@ -645,17 +651,6 @@ export function ArcadeInterior({
         </mesh>
       </group>
 
-      <DistinctCafePatron
-        persona={PATRON_PRESETS.arcadeA!}
-        position={[-1.2, 0, -2.55]}
-        rotationY={Math.PI}
-        poseMode="study-seated"
-        seatHeight={0.62}
-        studyPhase="auto"
-        phaseOffset={4}
-        labelText=""
-      />
-
       <IndoorPlayerRig
         profile={{ ...profile, statusBadge: '🎮 오락실' }}
         initialPos={[0, 1.25]}
@@ -686,8 +681,9 @@ export function ArcadeInterior({
             backGear: f.backGear,
             statusBadge: f.statusBadge
           }}
-          position={[idx === 0 ? 1.45 : -1.45, 0, 1.55]}
+          position={[idx === 0 ? -1.25 : 1.25, 0, -2.55]}
           rotationY={Math.PI}
+          poseMode="study-seated"
           isMoving={false}
           hideAuraRing
           hideLabels={hideLabels}
@@ -761,7 +757,7 @@ export function CafeInterior({
           <Html position={[0, 1.95, 0]} center zIndexRange={[5, 0]}>
             <button
               type="button"
-              onClick={onOpenFeatureModal}
+              onClick={() => onOpenFeatureModal()}
               className="cursor-pointer whitespace-nowrap rounded-full border border-rose-200 bg-white/90 px-4 py-1 text-xs font-bold text-rose-500 shadow-lg hover:bg-rose-50"
             >
               🍓 음료 주문 · 수다방 열기
@@ -1021,7 +1017,7 @@ export function KaraokeInterior({
           <Html position={[0, 0.32, 2.05]} center zIndexRange={[5, 0]}>
             <button
               type="button"
-              onClick={onOpenFeatureModal}
+              onClick={() => onOpenFeatureModal()}
               className="cursor-pointer whitespace-nowrap rounded-full border border-violet-300/60 bg-slate-950/85 px-4 py-1.5 text-xs font-bold text-violet-200 shadow-lg backdrop-blur-md hover:bg-violet-500/80"
             >
               🎤 예약 큐 · 유튜브 MR 무대 열기

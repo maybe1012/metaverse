@@ -5,6 +5,7 @@ import { ArcadeModal } from './ArcadeModal';
 import { CafeSocialModal } from './CafeSocialModal';
 import { CinemaModal } from './CinemaModal';
 import { KaraokeModal } from './KaraokeModal';
+import type { ArcadeGameId } from '../../games/stressGames';
 import type { ChatMessage, KaraokeQueueItem, RemotePlayer } from '../../lib/useTownMultiplayer';
 
 export interface MultiplayerContextProps {
@@ -36,6 +37,7 @@ interface SpaceModalProps {
   nickname: string;
   multiplayer: MultiplayerContextProps;
   initialStudySeconds?: number;
+  initialArcadeGame?: ArcadeGameId;
   onSavedStudy?: () => void;
   onStatusChange: (badge: string) => void;
   onClose: () => void;
@@ -46,6 +48,7 @@ export function SpaceModal({
   nickname,
   multiplayer,
   initialStudySeconds,
+  initialArcadeGame,
   onSavedStudy,
   onStatusChange,
   onClose
@@ -65,6 +68,7 @@ export function SpaceModal({
     return (
       <ArcadeModal
         nickname={nickname}
+        initialGame={initialArcadeGame}
         onStatusChange={onStatusChange}
         onClose={onClose}
       />

@@ -31,3 +31,4 @@ timestamp	issue	phase	action	outcome	summary
 2026-12-08T21:25:32+09:00	Issue #10	plaza_pbr_and_framing	polish_space_station_pbr_kiosk_and_signs	done	SF 우주 정거장 아스팔트/콘크리트 PBR 데크·ContactShadows·공유 스크린 마당 키오스크 재배치·5개 모듈 간판 높이 및 광장 카메라 구도 보정 완료
 2026-12-08T21:25:33+09:00	Issue #11	mobile_pc_ux	isolate_touch_and_mobile_quick_warp	done	VirtualJoystick 터치 전파 차단, 모바일(390px) 상단 5개 공간 퀵바 1줄 맞춤 및 1탭 즉시 입장 UX 적용, SVG 파비콘으로 404 제거
 2026-12-08T21:25:34+09:00	Issue #12	e2e_visual_qa	run_playwright_11_scene_e2e_and_verify_gate	done	scripts/e2e-verify.mjs(test:e2e)로 데스크톱(1280x720)·모바일(390x844) 11개 씬 실렌더링 캡처·시각 결함(세로 라벨, 소파 착석, 스터디카페 책장/기둥, 백팩/피부 톤) 수정 및 verify 100% 통과
+2026-12-09T09:53:40+09:00	User Feedback	arcade_3games_and_no_npcs	expand_arcade_to_3_stress_games_remove_fake_npc	done	심 아케이드 고정 NPC 제거(실제 접속 유저만 착석), 게임기 3대 상단에 게임명 표시(별빛 슈팅·두더지 팡팡·버블 톡톡), 스트레스 해소 3종 게임(stressGames.ts·ArcadeModal.tsx) 구현 및 verify 41 tests 통과

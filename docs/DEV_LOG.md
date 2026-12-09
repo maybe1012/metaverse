@@ -376,3 +376,23 @@
   - `lint` (`web` + `server`): **PASS** (0 errors, 0 warnings)
   - `test`: Web **17 tests (5 files)** + Server **21 tests (11 files)** = **총 38 tests 100% PASS**
   - `build` (`vite build` + `tsc`): **PASS**
+
+
+---
+
+## [2026-12-09 09:53] 스터디카페 개방화 & 심 아케이드 3종 스트레스 해소 게임 + 고정 NPC 제거
+
+### 1. 사용자 피드백 반영 내역
+- **스터디카페 개방형 테라스 (`StudyCafeInterior.tsx`, `MetaverseCanvas.tsx`)**:
+  - 사방 불투명·반투명 유리창(`glassWallPanels`)과 남측 난간 유리 패널을 모두 제거하고 `clarens_midday_1k.hdr` 배경 블러(`backgroundBlurriness={0}`)를 해제해 답답함 없는 360° 초원 전망으로 개선했습니다.
+- **심 아케이드 NPC 제거 & 3종 게임기 이름표 (`SpaceThemedInteriors.tsx`)**:
+  - 왼쪽 게임기를 고정 점유하던 배경 NPC(`PATRON_PRESETS.arcadeA`)를 제거하고, 실제로 접속한 다른 유저(`friendsInArcade`)만 빈 자리에 착석하도록 수정했습니다.
+  - 게임기 3대 상단에 각각 **🚀 별빛 슈팅 / 🔨 두더지 팡팡 / 🫧 버블 톡톡** 라벨을 부착하고 클릭 시 해당 게임이 바로 열리도록 연결했습니다.
+- **스트레스 해소 미니게임 3종 확장 (`stressGames.ts`, `arcadeAudio.ts`, `ArcadeModal.tsx`, `ArcadeGameModal` UI)**:
+  1. `🚀 별빛 슈팅`: 기존 60fps 파스텔 탄막 슈팅 + 피버 모드
+  2. `🔨 두더지 팡팡!`: 30초 동안 튀어나오는 야근·버그·마감 두더지 & 보너스 왕관을 두드리는 3×3 콤보 게임 (폭탄 회피·타격음 `bonk`)
+  3. `🫧 버블 톡톡!`: 25초 동안 5×5 파스텔 버블과 한 줄 클리어 `★` 별 버블을 음계 올라가는 효과음(`pop(combo)`)과 함께 연타로 터뜨리는 힐링 러시
+
+### 2. 검증 결과
+- **Playwright 실화면 QA**: `study_open_air.png`, `arcade_trio.png`, `arcade_mole_modal.png`, `arcade_bubble_modal.png` 직접 검사 및 탭 전환 시 그리드 DOM 키 분리 보완 완료
+- **`npm run verify`**: `typecheck` + `lint` (0 warnings/errors) + `test` (웹 **20 tests** + 서버 **21 tests** = **총 41 tests PASS**) + `build` 100% 통과

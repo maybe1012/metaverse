@@ -21,6 +21,7 @@ import {
   type ZoneConfig
 } from '../../world/zones';
 import { cameraRelativeMovement, lerpAngle } from '../../world/movementMath';
+import type { ArcadeGameId } from '../../games/stressGames';
 import type { RemotePlayer } from '../../lib/useTownMultiplayer';
 
 export type CameraMode = 'follow' | 'overview';
@@ -48,7 +49,7 @@ interface MetaverseCanvasProps {
   nearZone: ZoneConfig | null;
   onNearZoneChange: (zone: ZoneConfig | null) => void;
   onOpenZone: (zone: ZoneConfig) => void;
-  onOpenFeatureModal: () => void;
+  onOpenFeatureModal: (arcadeGame?: ArcadeGameId) => void;
   isModalOpen: boolean;
 }
 

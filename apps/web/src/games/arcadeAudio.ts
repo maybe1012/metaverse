@@ -54,6 +54,20 @@ class ArcadeAudio {
   powerUp() {
     this.playTone(660, 990, 0.14, 'sine', 0.07);
   }
+
+  bonk(isBomb = false) {
+    if (isBomb) {
+      this.playTone(170, 65, 0.24, 'sawtooth', 0.09);
+    } else {
+      this.playTone(520, 260, 0.08, 'triangle', 0.085);
+    }
+  }
+
+  pop(combo = 0) {
+    const semitone = combo % 8;
+    const freq = 440 * Math.pow(2, semitone / 12);
+    this.playTone(freq, freq * 1.45, 0.08, 'sine', 0.075);
+  }
 }
 
 export const arcadeAudio = new ArcadeAudio();

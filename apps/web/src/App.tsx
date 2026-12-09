@@ -46,6 +46,7 @@ import {
 } from './lib/api';
 import { useTownMultiplayer } from './lib/useTownMultiplayer';
 import { studyAmbience, type AmbiencePreset } from './games/studyAmbience';
+import type { ArcadeGameId } from './games/stressGames';
 
 export function App() {
   const [profile, setProfile] = useState<AvatarProfile>(() => getStoredAvatarProfile());
@@ -58,6 +59,7 @@ export function App() {
   const [activityModalTab, setActivityModalTab] = useState<ActivityTab | null>(null);
   const [isPlayMenuOpen, setIsPlayMenuOpen] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>('follow');
+  const [selectedArcadeGame, setSelectedArcadeGame] = useState<ArcadeGameId>('shooter');
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [quickChat, setQuickChat] = useState('');
   const [copiedToast, setCopiedToast] = useState(false);
@@ -209,7 +211,8 @@ export function App() {
         nearZone={nearZone}
         onNearZoneChange={setNearZone}
         onOpenZone={enterZone}
-        onOpenFeatureModal={() => {
+        onOpenFeatureModal={(arcadeGame) => {
+          if (arcadeGame) setSelectedArcadeGame(arcadeGame);
           if (activeZoneConfig) setOpenZone(activeZoneConfig);
         }}
         isModalOpen={isAnyModalOpen}
@@ -305,7 +308,7 @@ export function App() {
                   : activeInterior === 'cinema'
                     ? '영화 탐색 · 추천'
                     : activeInterior === 'arcade'
-                      ? '슈팅 게임 · 랭킹'
+                      ? '오락실 게임 · 랭킹'
                       : activeInterior === 'cafe'
                         ? '라운지 수다 · 음성'
                         : '선곡 · 예약 큐'}
@@ -374,7 +377,7 @@ export function App() {
                     onClick={() => setOpenZone(activeZoneConfig)}
                     className="cursor-pointer rounded-full bg-sky-500 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-sky-600"
                   >
-                    🎮 슈팅 게임 바로 시작
+                    🎮 스트레스 게임 3종 열기
                   </button>
                 </div>
               )}
@@ -739,6 +742,7 @@ export function App() {
           nickname={profile.nickname}
           multiplayer={multiplayer}
           initialStudySeconds={studyElapsed}
+          initialArcadeGame={selectedArcadeGame}
           onSavedStudy={() => {
             setStudyElapsed(0);
             setIsStudying(false);
