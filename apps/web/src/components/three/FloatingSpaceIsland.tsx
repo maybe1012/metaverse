@@ -1,7 +1,6 @@
 import { Suspense, useMemo, useRef } from 'react';
 import {
   ContactShadows,
-  Float,
   Html,
   MeshReflectorMaterial,
   RoundedBox,
@@ -10,7 +9,7 @@ import {
   useGLTF
 } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { BackSide, DoubleSide, type Group, type ShaderMaterial } from 'three';
+import { BackSide, DoubleSide, Shape, type Group, type ShaderMaterial } from 'three';
 import { usePbrTextureSet } from './usePbrMaterialProps';
 
 interface FloatingSpaceIslandProps {
@@ -167,97 +166,205 @@ function OrbitingPlanetsHorizon() {
 }
 
 /**
- * Outer orbital station ring segments, solar relay satellites, and docked shuttle pods.
+ * Swept aerodynamic wing geometry helper for realistic spacecraft silhouettes.
  */
-function OrbitalRingArray() {
-  const outerRingRef = useRef<Group>(null);
-  const relayAngles = useMemo(() => [0.35, 1.92, 3.49, 5.06], []);
-  const shuttlePositions = useMemo(
-    () => [
-      { pos: [-22, 4.5, -18] as [number, number, number], rotY: 0.7, glow: '#38BDF8' },
-      { pos: [23, 5.2, -16] as [number, number, number], rotY: -0.9, glow: '#A78BFA' },
-      { pos: [20, 3.8, 19] as [number, number, number], rotY: -2.2, glow: '#34D399' }
-    ],
-    []
+function createDeltaWingShape(span: number, rootChord: number, tipChord: number, sweepBack: number) {
+  const s = new Shape();
+  s.moveTo(0, rootChord * 0.5);
+  s.lineTo(span, -sweepBack + tipChord * 0.5);
+  s.lineTo(span, -sweepBack - tipChord * 0.5);
+  s.lineTo(0, -rootChord * 0.5);
+  s.closePath();
+  return s;
+}
+
+/**
+ * 1. Sleek Private Star-Coupe (개인용 우주선) — Swept delta wings, tinted canopy & twin ion nacelles
+ */
+function PrivateStarCoupeModel() {
+  const rightWing = useMemo(() => createDeltaWingShape(2.4, 2.2, 0.55, 1.35), []);
+  const leftWing = useMemo(() => createDeltaWingShape(-2.4, 2.2, 0.55, 1.35), []);
+
+  return (
+    <group scale={1.15}>
+      {/* Tapered Ceramic-White Aerodynamic Nose & Hull */}
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.16, 0.56, 3.6, 16]} />
+        <meshStandardMaterial color="#F1F5F9" metalness={0.68} roughness={0.22} />
+      </mesh>
+      <mesh position={[0, 0, 2.15]} rotation={[Math.PI / 2, 0, 0]}>
+        <coneGeometry args={[0.16, 0.8, 16]} />
+        <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.2} />
+      </mesh>
+      {/* Tinted Bubble Flight Canopy */}
+      <mesh position={[0, 0.34, 0.35]} scale={[0.75, 0.55, 1.55]}>
+        <sphereGeometry args={[0.52, 16, 12]} />
+        <meshPhysicalMaterial color="#38BDF8" roughness={0.08} metalness={0.3} clearcoat={1} />
+      </mesh>
+      {/* Swept Wings */}
+      <mesh position={[0.35, -0.04, -0.2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <extrudeGeometry args={[rightWing, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02 }]} />
+        <meshStandardMaterial color="#E2E8F0" metalness={0.74} roughness={0.24} />
+      </mesh>
+      <mesh position={[-0.35, -0.04, -0.2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <extrudeGeometry args={[leftWing, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02 }]} />
+        <meshStandardMaterial color="#E2E8F0" metalness={0.74} roughness={0.24} />
+      </mesh>
+      {/* Twin Outboard Nacelles & Plasma Exhaust */}
+      {[-0.85, 0.85].map((nx) => (
+        <group key={nx} position={[nx, 0.06, -1.1]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.2, 0.24, 1.8, 12]} />
+            <meshStandardMaterial color="#334155" metalness={0.86} roughness={0.25} />
+          </mesh>
+          <mesh position={[0, 0, -1.0]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.14, 0.04, 1.6, 10]} />
+            <meshBasicMaterial color="#7DD3FC" transparent opacity={0.58} />
+          </mesh>
+        </group>
+      ))}
+    </group>
   );
+}
+
+/**
+ * 2. Luxury Orbital Cruise Liner (유람용 우주선) — Multi-deck promenade hull & golden observation windows
+ */
+function LuxuryCruiseLinerModel() {
+  return (
+    <group scale={1.45}>
+      {/* Sculpted Main Keel */}
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.55, 0.95, 7.2, 20]} />
+        <meshStandardMaterial color="#F8FAFC" metalness={0.55} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 0, 4.35]} rotation={[Math.PI / 2, 0, 0]}>
+        <coneGeometry args={[0.55, 1.6, 20]} />
+        <meshStandardMaterial color="#E2E8F0" metalness={0.68} roughness={0.22} />
+      </mesh>
+      {/* Upper Observation Promenade Deck + Lit Cabin Window Strip */}
+      <mesh position={[0, 0.72, -0.3]} scale={[0.85, 0.6, 3.8]}>
+        <sphereGeometry args={[0.75, 18, 14]} />
+        <meshStandardMaterial color="#E2E8F0" metalness={0.6} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.56, 0.1]}>
+        <boxGeometry args={[1.38, 0.16, 4.4]} />
+        <meshStandardMaterial color="#FEF08A" emissive="#FBBF24" emissiveIntensity={1.35} />
+      </mesh>
+      {/* Side Stabilizer Struts & Cruiser Pods */}
+      {[-1.35, 1.35].map((sx) => (
+        <group key={sx} position={[sx, -0.05, -1.4]}>
+          <mesh position={[-sx * 0.4, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <boxGeometry args={[0.14, 0.95, 1.4]} />
+            <meshStandardMaterial color="#94A3B8" metalness={0.8} roughness={0.28} />
+          </mesh>
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.32, 0.38, 3.2, 14]} />
+            <meshStandardMaterial color="#334155" metalness={0.82} roughness={0.24} />
+          </mesh>
+          <mesh position={[0, 0, -1.85]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.24, 0.05, 2.2, 12]} />
+            <meshBasicMaterial color="#A7F3D0" transparent opacity={0.5} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * 3. Stealth Tactical Interceptor (전투용 우주선) — Angular stealth wings & twin amber afterburners
+ */
+function StealthInterceptorModel() {
+  const rightFin = useMemo(() => createDeltaWingShape(2.8, 1.7, 0.35, 1.9), []);
+  const leftFin = useMemo(() => createDeltaWingShape(-2.8, 1.7, 0.35, 1.9), []);
+
+  return (
+    <group scale={1.1}>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.1, 0.42, 4.2, 8]} />
+        <meshStandardMaterial color="#1E293B" metalness={0.88} roughness={0.26} />
+      </mesh>
+      <mesh position={[0, 0.24, 0.5]} scale={[0.55, 0.42, 1.35]}>
+        <sphereGeometry args={[0.45, 12, 10]} />
+        <meshPhysicalMaterial color="#F59E0B" emissive="#D97706" emissiveIntensity={0.45} roughness={0.1} />
+      </mesh>
+      <mesh position={[0.25, 0, -0.4]} rotation={[-Math.PI / 2, 0, 0]}>
+        <extrudeGeometry args={[rightFin, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015 }]} />
+        <meshStandardMaterial color="#0F172A" metalness={0.9} roughness={0.24} />
+      </mesh>
+      <mesh position={[-0.25, 0, -0.4]} rotation={[-Math.PI / 2, 0, 0]}>
+        <extrudeGeometry args={[leftFin, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015 }]} />
+        <meshStandardMaterial color="#0F172A" metalness={0.9} roughness={0.24} />
+      </mesh>
+      {/* Twin Afterburners */}
+      {[-0.36, 0.36].map((ax) => (
+        <mesh key={ax} position={[ax, 0, -2.5]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.14, 0.02, 2.4, 10]} />
+          <meshBasicMaterial color="#FB7185" transparent opacity={0.72} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Sparse distant deep-space vessel traffic drifting gracefully across the vast galaxy vista.
+ * Replaces any close-range orbiting satellites/rings with open, uninterrupted cosmic horizon.
+ */
+function DistantSpacecraftTraffic() {
+  const coupeRef = useRef<Group>(null);
+  const cruiserRef = useRef<Group>(null);
+  const fighterRef = useRef<Group>(null);
 
   useFrame(({ clock }) => {
-    if (outerRingRef.current) {
-      outerRingRef.current.rotation.y = clock.getElapsedTime() * 0.04;
+    const t = clock.getElapsedTime();
+
+    // Private Star-Coupe: sweeps smoothly west-to-east across the open cosmic vista every ~34s
+    if (coupeRef.current) {
+      const cycle = ((t + 12) % 34) / 34;
+      const x = -74 + cycle * 148;
+      const y = 1.4 + Math.sin(cycle * Math.PI) * 1.1;
+      const z = -46 + Math.cos(cycle * Math.PI) * 5;
+      coupeRef.current.position.set(x, y, z);
+      coupeRef.current.rotation.set(0.06, Math.PI * 0.48, -0.16);
+    }
+
+    // Luxury Orbital Cruiser: majestic slow voyage across deep back-right vista every ~56s
+    if (cruiserRef.current) {
+      const cycle = ((t + 24) % 56) / 56;
+      const x = 82 - cycle * 164;
+      const y = 2.0 + Math.sin(cycle * Math.PI * 2) * 0.6;
+      const z = -58;
+      cruiserRef.current.position.set(x, y, z);
+      cruiserRef.current.rotation.set(0.04, -Math.PI * 0.5, 0.08);
+    }
+
+    // Stealth Tactical Interceptor: occasional fast distant flyby (hidden between intervals)
+    if (fighterRef.current) {
+      const slot = t % 26;
+      if (slot < 6.5) {
+        fighterRef.current.visible = true;
+        const p = slot / 6.5;
+        fighterRef.current.position.set(-72 + p * 144, 1.2 + p * 1.4, -52 + p * 6);
+        fighterRef.current.rotation.set(-0.06, Math.PI * 0.44, 0.28);
+      } else {
+        fighterRef.current.visible = false;
+      }
     }
   });
 
   return (
     <group>
-      {/* Slowly Rotating Outer Orbital Superstructure */}
-      <group ref={outerRingRef} position={[0, -1.6, 0]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[22.5, 0.34, 12, 72]} />
-          <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.28} />
-        </mesh>
-        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.25, 0]}>
-          <torusGeometry args={[22.5, 0.07, 8, 72]} />
-          <meshStandardMaterial color="#38BDF8" emissive="#0EA5E9" emissiveIntensity={1.6} />
-        </mesh>
-
-        {relayAngles.map((angle, idx) => {
-          const rx = Math.cos(angle) * 22.5;
-          const rz = Math.sin(angle) * 22.5;
-          return (
-            <group key={idx} position={[rx, 1.4, rz]} rotation={[0, -angle, 0]}>
-              <mesh>
-                <boxGeometry args={[2.2, 1.6, 3.0]} />
-                <meshStandardMaterial color="#CBD5E1" metalness={0.78} roughness={0.25} />
-              </mesh>
-              {/* Dual Photovoltaic Wing Arrays */}
-              <mesh position={[0, 0.2, 3.2]}>
-                <boxGeometry args={[1.4, 0.08, 3.2]} />
-                <meshStandardMaterial
-                  color="#1D4ED8"
-                  emissive="#0284C7"
-                  emissiveIntensity={0.45}
-                  metalness={0.8}
-                  roughness={0.2}
-                />
-              </mesh>
-              <mesh position={[0, 0.2, -3.2]}>
-                <boxGeometry args={[1.4, 0.08, 3.2]} />
-                <meshStandardMaterial
-                  color="#1D4ED8"
-                  emissive="#0284C7"
-                  emissiveIntensity={0.45}
-                  metalness={0.8}
-                  roughness={0.2}
-                />
-              </mesh>
-              <mesh position={[0, 1.1, 0]}>
-                <sphereGeometry args={[0.2, 12, 12]} />
-                <meshStandardMaterial color="#E0F2FE" emissive="#38BDF8" emissiveIntensity={2.0} />
-              </mesh>
-            </group>
-          );
-        })}
+      <group ref={coupeRef}>
+        <PrivateStarCoupeModel />
       </group>
-
-      {/* Hovering Orbital Shuttle Pods */}
-      {shuttlePositions.map((pod, idx) => (
-        <Float key={idx} speed={1.1 + idx * 0.2} floatIntensity={0.65} rotationIntensity={0.08}>
-          <group position={pod.pos} rotation={[0, pod.rotY, 0]}>
-            <mesh rotation={[0, 0, Math.PI / 2]}>
-              <capsuleGeometry args={[0.62, 2.1, 8, 16]} />
-              <meshStandardMaterial color="#E2E8F0" metalness={0.75} roughness={0.22} />
-            </mesh>
-            <mesh position={[0.55, 0.22, 0]}>
-              <boxGeometry args={[1.1, 0.38, 0.78]} />
-              <meshPhysicalMaterial color="#7DD3FC" roughness={0.1} metalness={0.2} />
-            </mesh>
-            <mesh position={[-1.55, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.38, 0.48, 0.4, 14]} />
-              <meshStandardMaterial color={pod.glow} emissive={pod.glow} emissiveIntensity={2.2} />
-            </mesh>
-          </group>
-        </Float>
-      ))}
+      <group ref={cruiserRef}>
+        <LuxuryCruiseLinerModel />
+      </group>
+      <group ref={fighterRef}>
+        <StealthInterceptorModel />
+      </group>
     </group>
   );
 }
@@ -554,11 +661,11 @@ export function FloatingSpaceIsland({
   return (
     <group>
       <SpaceStationCosmosDome />
-      <Stars radius={95} depth={45} count={2800} factor={3.6} saturation={0.4} fade speed={0.55} />
+      <Stars radius={95} depth={50} count={3600} factor={4.0} saturation={0.4} fade speed={0.45} />
       <Sparkles count={45} scale={[30, 12, 30]} position={[0, 4, 0]} size={1.6} speed={0.28} color="#7DD3FC" />
 
       <OrbitingPlanetsHorizon />
-      <OrbitalRingArray />
+      <DistantSpacecraftTraffic />
 
       <Suspense
         fallback={

@@ -416,3 +416,19 @@
 ### 2. 검증 결과
 - **Playwright 실화면 QA**: `arcade_trio_v2.png`, `arcade_merge_modal.png`, `arcade_shooter_modal.png` 정상 렌더링 확인
 - **`npm run verify`**: `typecheck` + `lint` + `test` (웹 **22 tests** + 서버 **21 tests** = **총 43 tests PASS**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-09 10:13] 광장 주변 위성 제거 · 광활한 우주 전경 · 3종 원거리 우주선 추가
+
+### 1. 사용자 피드백 반영 ([FloatingSpaceIsland.tsx](file:///d:/Dev/metaverse/apps/web/src/components/three/FloatingSpaceIsland.tsx))
+- **궤도 위성·링·정지 캡슐 제거**: 정거장 주변 시야를 가리던 회전 링(`OrbitalRingArray`)과 4개 박스 위성·3개 캡슐 포드를 모두 삭제하고, `Stars(count=3600)`를 보강해 광활한 성운 우주 배경이 한눈에 펼쳐지도록 정리했습니다.
+- **서로 다른 디자인의 원거리 비행 우주선 3종 (`DistantSpacecraftTraffic`)**:
+  1. **개인용 우주선 (`PrivateStarCoupeModel`)**: 꺾인 델타익 날개·유선형 기수·버블 캐노피·트윈 이온 엔진을 갖춘 쿠페형 우주선이 먼 지평선(`z ≈ -46m`)을 여유롭게 횡단합니다.
+  2. **유람용 우주선 (`LuxuryCruiseLinerModel`)**: 2단 전망 데크와 황금빛 파노라마 창문 띠, 좌우 크루저 포드를 단 대형 여객선이 깊고 느린 궤도(`z ≈ -58m`)를 따라 순항합니다.
+  3. **전투용 요격기 (`StealthInterceptorModel`)**: 다크 티타늄 스텔스 델타익과 붉은 애프터버너 불꽃을 뿜으며 26초 주기로 6.5초간만 먼 하늘(`z ≈ -52m`)을 날아갑니다.
+
+### 2. 검증 결과
+- **Playwright 실화면 QA (`plaza_overview_ships.png`)**: 위성 없는 깔끔한 우주 전경 및 원거리 `PrivateStarCoupeModel` 비행 확인 후 고도 미세 보정
+- **`npm run verify`**: `typecheck` + `lint` (0 warnings/errors) + `test` (웹 **22 tests** + 서버 **21 tests** = **총 43 tests PASS**) + `build` 100% 통과
