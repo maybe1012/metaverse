@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MellowTown — 3D 메타버스 입장 중</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: linear-gradient(160deg, #0b1026 0%, #1c1b3a 55%, #2b1e3e 100%);
+    color: #f8fafc;
+    font-family: "Pretendard", "Malgun Gothic", -apple-system, "Apple SD Gothic Neo", sans-serif;
+    padding: 64px 20px;
+    text-align: center;
+  }
+  .card {
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(255, 158, 187, 0.35);
+    border-radius: 24px;
+    padding: 36px 28px;
+    margin: 0 auto;
+    max-width: 440px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(12px);
+  }
+  h1 { font-size: 22px; margin: 0 0 6px; color: #fff7f0; }
+  p { margin: 10px 0; line-height: 1.6; font-size: 15px; }
+  .sub { color: #cbd5e1; font-size: 13.5px; }
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff9ebb;
+    margin: 0 4px;
+    animation: blink 1.2s infinite ease-in-out;
+  }
+  .dot:nth-child(2) { animation-delay: .2s; background: #9be3c8; }
+  .dot:nth-child(3) { animation-delay: .4s; background: #c9b6f2; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+  .btn {
+    display: inline-block;
+    border: 0;
+    border-radius: 999px;
+    padding: 11px 26px;
+    font-size: 14px;
+    font-weight: bold;
+    color: #fff;
+    background: linear-gradient(90deg, #ff85a9, #c084fc);
+    cursor: pointer;
+    margin-top: 14px;
+  }
+  a { color: #7dd3fc; word-break: break-all; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>✨ MellowTown</h1>
+  <p class="sub">파스텔 SF 우주 정거장 3D 메타버스</p>
+
+  <div id="loading">
+    <p style="margin-top:22px"><span class="dot"></span><span class="dot"></span><span class="dot"></span></p>
+    <p id="msg">메타버스 서버로 연결하는 중입니다…</p>
+  </div>
+
+  <div id="err" hidden>
+    <p style="margin-top:22px"><b>지금은 서버에 연결할 수 없습니다.</b></p>
+    <p id="errMsg" class="sub">서버 PC가 꺼져 있거나 재부팅 중일 수 있습니다.</p>
+    <button class="btn" id="retryBtn">다시 시도</button>
+    <p id="rawLink" class="sub" hidden>직접 열어 보기: <a id="rawA" href="#"></a></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function show(id) { $('loading').hidden = id !== 'loading'; $('err').hidden = id !== 'err'; }
+
+  function readUrl() {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error('timeout')); }, 8000);
+      fetch('url.txt?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('url.txt ' + r.status); return r.text(); })
+        .then(function (t) {
+          clearTimeout(timer);
+          var u = (t || '').trim().split(/\s+/)[0] || '';
+          if (!/^https?:\/\/[^\s\/]+/i.test(u)) throw new Error('no url');
+          resolve(u.replace(/\/+$/, '') + '/');
+        })
+        .catch(function (e) { clearTimeout(timer); reject(e); });
+    });
+  }
+
+  function ping(base) {
+    return new Promise(function (resolve, reject) {
+      var link = document.createElement('link');
+      var timer = setTimeout(function () { done(false); }, 8000);
+      function done(ok) {
+        clearTimeout(timer);
+        if (link.parentNode) link.parentNode.removeChild(link);
+        if (ok) resolve(true); else reject(new Error('no answer'));
+      }
+      link.rel = 'stylesheet';
+      link.media = 'print';
+      link.onload = function () { done(true); };
+      link.onerror = function () { done(false); };
+      link.href = base + 'ping.css?t=' + Date.now();
+      document.head.appendChild(link);
+    });
+  }
+
+  function go() {
+    show('loading');
+    $('msg').textContent = '메타버스 서버로 연결하는 중입니다…';
+    var base = '';
+    var suffix = (window.location.search || '') + (window.location.hash || '');
+    readUrl().then(function (b) {
+      base = b;
+      return ping(base);
+    }).then(function () {
+      location.replace(base + suffix);
+    }).catch(function () {
+      show('err');
+      $('errMsg').textContent = base
+        ? '서버가 꺼져 있거나 다시 시작하는 중일 수 있습니다. 잠시 후 다시 시도해 주세요.'
+        : '접속 주소(url.txt)가 아직 등록되지 않았습니다. 잠시 후 다시 시도해 주세요.';
+      if (base) {
+        $('rawLink').hidden = false;
+        $('rawA').href = base + suffix;
+        $('rawA').textContent = base + suffix;
+      }
+    });
+  }
+  $('retryBtn').onclick = go;
+  go();
+})();
+</script>
+</body>
+</html>

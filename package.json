@@ -12,6 +12,7 @@
     "infra:down": "docker compose down",
     "dev": "concurrently -n SERVER,WEB -c magenta,cyan \"npm run dev --workspace=apps/server\" \"npm run dev --workspace=apps/web\"",
     "start": "npm run start --workspace=apps/server",
+    "start:public": "node scripts/start-public.mjs",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "npm run lint --workspaces",
     "test": "npm run test --workspaces",

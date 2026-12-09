@@ -475,3 +475,18 @@
 
 ### 2. 검증 결과
 - **`npm run verify`**: `typecheck` + `lint` + `test` (**44 tests PASS**) + `build` 100% 통과
+
+
+---
+
+## [2026-12-09 12:06] 독립 실행용 Cafe24 중계 파일(`index.html`, `url.txt`) 및 `npm run start:public` 추가
+
+### 1. 추가된 파일
+- **[deploy/cafe24/index.html](file:///d:/Dev/metaverse/deploy/cafe24/index.html)** & **[deploy/cafe24/url.txt](file:///d:/Dev/metaverse/deploy/cafe24/url.txt)**:
+  - Cafe24 `limitp.cafe24.com/metaverse/` 폴더에 그대로 업로드하는 MellowTown 전용 중계 페이지입니다.
+  - `url.txt`를 읽어 `/ping.css` 생존 확인 후 `?room=...` 초대 파라미터까지 보존해 `trycloudflare.com` 주소로 이동시키며, 서버 종료 시 한국어 대기 안내를 표시합니다.
+- **[scripts/start-public.mjs](file:///d:/Dev/metaverse/scripts/start-public.mjs)** (`npm run start:public`):
+  - 백엔드·웹 통합 서버(`npm run start`)와 `tools/cloudflared.exe`를 한 번에 실행하고, 생성된 `https://*.trycloudflare.com` 주소를 자동으로 `deploy/cafe24/url.txt`에 저장 및 클립보드에 복사합니다.
+
+### 2. 검증 결과
+- **`npm run verify`**: `typecheck` + `lint` + `test` (**44 tests PASS**) + `build` 100% 통과
