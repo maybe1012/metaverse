@@ -1,7 +1,7 @@
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { ContactShadows, RoundedBox, useGLTF } from '@react-three/drei';
-import { DoubleSide, type Group } from 'three';
+import type { Group } from 'three';
 import { ClampedOrbitControls } from './ClampedOrbitControls';
 import {
   DistinctCafePatron,
@@ -308,20 +308,6 @@ function MeadowConservatoryArchitecture({
     onWalkFloor(e.point.x, e.point.z);
   };
 
-  const glassWallPanels = useMemo(
-    () => [
-      // Panoramic North Wall looking out onto green meadow hills
-      { pos: [0, 2.25, -4.9] as [number, number, number], args: [13.4, 3.7, 0.05] as [number, number, number] },
-      // Panoramic West & East glass walls
-      { pos: [-6.8, 2.25, 0] as [number, number, number], args: [0.05, 3.7, 9.8] as [number, number, number] },
-      { pos: [6.8, 2.25, 0] as [number, number, number], args: [0.05, 3.7, 9.8] as [number, number, number] },
-      // South glass flanking veranda open doorway [-1.6 .. 1.6]
-      { pos: [-4.2, 2.25, 4.9] as [number, number, number], args: [5.2, 3.7, 0.05] as [number, number, number] },
-      { pos: [4.2, 2.25, 4.9] as [number, number, number], args: [5.2, 3.7, 0.05] as [number, number, number] }
-    ],
-    []
-  );
-
   const timberPillars = useMemo<[number, number][]>(
     () => [
       [-6.8, -4.9],
@@ -354,15 +340,17 @@ function MeadowConservatoryArchitecture({
         />
       </RoundedBox>
 
-      {/* Low Exterior Terrace Glass Balustrade */}
-      <mesh position={[0, 0.45, 8.4]}>
-        <boxGeometry args={[17.6, 0.85, 0.05]} />
-        <meshPhysicalMaterial color="#E0F2FE" roughness={0.06} transparent opacity={0.18} side={DoubleSide} />
-      </mesh>
-      <mesh position={[0, 0.89, 8.4]}>
+      {/* Open Exterior Terrace Timber Handrail (glass-free view onto 360° meadow) */}
+      <mesh position={[0, 0.85, 8.4]}>
         <boxGeometry args={[17.6, 0.05, 0.09]} />
         <meshStandardMaterial color="#5C4033" roughness={0.5} />
       </mesh>
+      {[-8.6, -4.3, 0, 4.3, 8.6].map((px) => (
+        <mesh key={px} position={[px, 0.42, 8.4]} castShadow>
+          <boxGeometry args={[0.07, 0.84, 0.07]} />
+          <meshStandardMaterial color="#5C4033" roughness={0.55} />
+        </mesh>
+      ))}
 
       {/* Warm Rich Indoor Oak Flooring */}
       <mesh
@@ -421,23 +409,7 @@ function MeadowConservatoryArchitecture({
         <meshStandardMaterial color="#6D4C3D" roughness={0.62} />
       </mesh>
 
-      {/* Architectural Panoramic Glass Walls */}
-      {glassWallPanels.map((panel, idx) => (
-        <mesh key={idx} position={panel.pos}>
-          <boxGeometry args={panel.args} />
-          <meshPhysicalMaterial
-            color="#F0F9FF"
-            roughness={0.05}
-            metalness={0.05}
-            transparent
-            opacity={0.12}
-            reflectivity={0.85}
-            side={DoubleSide}
-          />
-        </mesh>
-      ))}
-
-      {/* Dark Timber Frame Columns & Ceiling Rafters */}
+      {/* Open-Air Timber Frame Columns & Ceiling Rafters */}
       {timberPillars.map(([px, pz], idx) => (
         <mesh key={idx} position={[px, 2.15, pz]} castShadow>
           <boxGeometry args={[0.15, 4.3, 0.15]} />

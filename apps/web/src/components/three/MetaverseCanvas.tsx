@@ -427,7 +427,7 @@ export function MetaverseCanvas(props: MetaverseCanvasProps) {
               <Environment
                 files="/assets/hdri/clarens_midday_1k.hdr"
                 background
-                backgroundBlurriness={0.025}
+                backgroundBlurriness={0}
                 environmentIntensity={0.62}
               />
             ) : (
